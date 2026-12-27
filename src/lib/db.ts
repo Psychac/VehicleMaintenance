@@ -1,3 +1,4 @@
+import { loadSnapshot } from './snapshot';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadConfig } from './config';
 import { callSqlite } from './sqlite/client';
@@ -58,7 +59,13 @@ export function initDb(): Promise<void> {
       return;
     }
     Object.assign(storageStatus, await callSqlite<typeof storageStatus>('open'));
-    await migrateLegacyDemoData();
+    if (storageStatus.persistent) await migrateLegacyDemoData();
+    else {
+      // The saved file can't be opened right now, so this is an empty temporary copy. Show the last data
+      // the app read instead of looking as if everything had been deleted.
+      const last = loadSnapshot();
+      if (last) await callSqlite('restore', last);
+    }
   })();
   return initPromise;
 }
@@ -158,7 +165,8 @@ export async function applyPendingCopy(): Promise<string | null> {
   } catch {
     return null;
   }
-  if (!raw) return null;
+  // Into a temporary copy the import would be lost, and the parked data with it: keep it for next time.
+  if (!raw || (isLocalMode && !storageStatus.persistent)) return null;
   try {
     const { data, strategy } = JSON.parse(raw) as PendingCopy;
     const r = await mergeAll(data, strategy);

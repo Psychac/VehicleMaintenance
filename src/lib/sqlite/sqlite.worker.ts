@@ -35,7 +35,10 @@ async function open(): Promise<{ persistent: boolean; reason?: string; locked?: 
   // seconds, so retry before giving up on persistent storage.
   for (let attempt = 0; attempt <= LOCK_RETRIES && !db; attempt++) {
     try {
-      const pool = await sqlite3.installOpfsSAHPoolVfs({});
+      // Without this option the library answers every retry with the first failure it remembered.
+      // (It is missing from the package's types.)
+      const options = { clearOnInit: false, forceReinitIfPreviouslyFailed: true };
+      const pool = await sqlite3.installOpfsSAHPoolVfs(options);
       db = new pool.OpfsSAHPoolDb('/vehicle-log.sqlite3');
     } catch (e) {
       reason = (e as Error).message;
