@@ -5,12 +5,13 @@ import './design/fonts';
 import { installTokens } from './design/tokens';
 import { initDb } from './lib/db';
 import { applyTheme, loadTheme } from './lib/theme';
-import { installPress } from './ui';
+import { installBackToClose, installPress } from './ui';
 import './app.css';
 
 installTokens();
 applyTheme(loadTheme());
 installPress();
+installBackToClose();
 
 const root = createRoot(document.getElementById('root')!);
 if (import.meta.env.DEV && window.location.hash === '#gallery') {

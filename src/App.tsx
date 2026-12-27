@@ -38,6 +38,7 @@ import {
   useIsDesktop,
   useIsWide,
   useShortcuts,
+  whenLayersClosed,
   type DetailProps,
 } from './ui';
 import { beginRouteChange, getEnterScroll, savedScroll } from './ui/leaveScroll';
@@ -246,8 +247,8 @@ function Root() {
 
   const navigate = useCallback((r: Route) => {
     // With menu and page side by side, More's pages are not steps to go back through.
-    if (r.sub && !(wide && r.sub !== 'reminders')) window.history.pushState({ pushed: true }, '', hashOf(r));
-    else window.history.replaceState(null, '', hashOf(r));
+    const push = !!r.sub && !(wide && r.sub !== 'reminders');
+    whenLayersClosed(() => (push ? window.history.pushState({ pushed: true }, '', hashOf(r)) : window.history.replaceState(null, '', hashOf(r))));
     remember(TAB_KEY, r.tab);
     go(r);
   }, [go, wide]);

@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
 import { spring, fadeMotion } from '../design/tokens';
 import { placeMenu, type MenuPlacement } from './gestures';
 import type { MenuAction } from './ContextMenu';
+import { useBackToClose } from './backToClose';
 import { MotionScope } from './MotionScope';
 
 const EDGE_MARGIN = 8;
@@ -22,6 +23,10 @@ export function MenuHost({ point, actions, onClose }: { point: { x: number; y: n
 function MenuPopover({ point, actions, onClose }: { point: { x: number; y: number }; actions: MenuAction[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<MenuPlacement | null>(null);
+  useBackToClose(useIsPresent(), () => {
+    onClose();
+    return false;
+  });
 
   // Measure, then place: so the menu can flip inside the viewport and scale out of the touch point.
   useLayoutEffect(() => {

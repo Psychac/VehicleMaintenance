@@ -594,7 +594,67 @@ async function feelTest() {
   process.exit(failed ? 1 : 0);
 }
 
+/* ------------------------------------------------------------ the phone's Back button (BACK=1) */
+async function backTest() {
+  const s = await launch({ width: 390 });
+  let failed = 0;
+  const check = (name, ok, extra = '') => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== '' ? '  ' + extra : '')); };
+  const state = async () => JSON.parse(await s.ev(`JSON.stringify({hash:location.hash,sheet:!!document.querySelector('[role=dialog]'),menu:!!document.querySelector('[role=menu]'),ask:!!document.querySelector('[role=alertdialog]')})`));
+  const is = async (name, want) => { const got = await state(); check(name, Object.entries(want).every(([k, v]) => got[k] === v), JSON.stringify(got)); };
+  // Through the browser, like the real button, not history.back() in the page.
+  const back = async () => { const h = (await s.send('Page.getNavigationHistory')).result; await s.send('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); await sleep(900); };
+  const bell = async () => { await s.ev(`[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').startsWith('Reminders')&&b.getBoundingClientRect().width>0).click()`); await sleep(900); };
+  const add = async () => { await openAdd(s.ev); await sleep(800); };
+  const type = (name, v) => s.ev(`(()=>{const e=document.querySelector('[role=dialog] [name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(v)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  try {
+    await seed(s);
+    await s.ev(`${tabBtn('Home')}.click()`); await sleep(700);
+    await bell(); await add();
+    await is('a sheet is open over Reminders', { hash: '#home/reminders', sheet: true });
+    await back(); await is('Back closes the sheet and stays on the screen', { hash: '#home/reminders', sheet: false });
+    await back(); await is('the next Back leaves the screen', { hash: '#home', sheet: false });
+
+    await bell(); await add();
+    await s.ev(`document.querySelector('[role=dialog] [aria-label=Close]').click()`); await sleep(900);
+    await is('closed with its own button', { hash: '#home/reminders', sheet: false });
+    await back(); await is('then Back is not wasted', { hash: '#home' });
+
+    await bell(); await s.ev(`document.querySelector('button.ui-row').click()`); await sleep(800);
+    await clickText(s.ev, 'Edit', "document.querySelector('[role=dialog]')"); await sleep(700);
+    await type('title', 'Oil'); await back();
+    await is('Back asks about unsaved input', { hash: '#home/reminders', sheet: true, ask: true });
+    await back(); await is('Back on the question keeps editing', { sheet: true, ask: false });
+    check('what was typed is still there', (await s.ev(`document.querySelector('[role=dialog] [name=title]').value`)) === 'Oil');
+    await back(); await clickText(s.ev, 'Discard'); await sleep(900);
+    await is('Discard closes it', { hash: '#home/reminders', sheet: false });
+
+    await s.ev(`(()=>{const r=document.querySelector('button.ui-row');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.x+80,clientY:b.y+20}))})()`); await sleep(500);
+    await is('a long-press menu is open', { menu: true });
+    await back(); await is('Back closes the menu', { hash: '#home/reminders', menu: false });
+    await s.ev(`(()=>{const r=document.querySelector('button.ui-row');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.x+80,clientY:b.y+20}))})()`); await sleep(500);
+    await clickText(s.ev, 'Edit', "document.querySelector('[role=menu]')"); await sleep(900);
+    await is('a menu that opens a sheet', { sheet: true, menu: false });
+    await back(); await is('one Back closes that sheet', { hash: '#home/reminders', sheet: false });
+    await back(); await is('and one more goes Home', { hash: '#home' });
+
+    // A form that also changes the screen when it is saved
+    await s.ev(`${tabBtn('More')}.click()`); await sleep(700); await clickText(s.ev, 'Vehicles1'); await sleep(900);
+    await is('on Vehicles', { hash: '#more/vehicles' });
+    await add(); await type('name', 'Bike'); await type('start_odometer', '10'); await clickText(s.ev, 'Add vehicle', "document.querySelector('[role=dialog]')"); await sleep(1500);
+    await is('adding a vehicle ends on Home', { hash: '#home', sheet: false });
+    check('and shows it', (await s.ev(`document.querySelector('.switch').innerText.trim()`)) === 'Bike');
+    await add(); await s.ev('location.reload()'); await sleep(2000);
+    await is('reloading with a sheet open', { hash: '#home', sheet: false });
+    check('leaves no stray step behind', await s.ev('!history.state?.layer'));
+    check('no errors on the page', s.errors.length === 0, s.errors.join(' | ').slice(0, 300));
+  } catch (e) { check('ran to completion', false, String(e.stack || e).slice(0, 400) + JSON.stringify(s.errors).slice(0, 300)); }
+  s.close();
+  console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
+  process.exit(failed ? 1 : 0);
+}
+
 if (process.env.FEEL) await feelTest();
+if (process.env.BACK) await backTest();
 if (process.env.WIDTHPROBE) await widthProbe();
 async function logProbe() {
   const s = await launch({ width: 1100, height: 800 });

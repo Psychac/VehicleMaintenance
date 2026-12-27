@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { createPortal } from 'react-dom';
 import { AnimatePresence, animate, m, useDragControls, useIsPresent, useMotionValue, usePresence, useTransform } from 'motion/react';
 import { breakpoints, fadeMotion, prefersReducedMotion, spring, springs } from '../design/tokens';
+import { useBackToClose } from './backToClose';
 import { Button } from './Button';
 import { haptic } from './haptics';
 import { MotionScope } from './MotionScope';
@@ -43,7 +44,7 @@ const OPEN_MS = 350;
 let locks = 0;
 let unlocked = '';
 
-function useSheetBehavior(panel: React.RefObject<HTMLElement>, onClose: () => void) {
+function useSheetBehavior(panel: React.RefObject<HTMLElement>, onClose: () => void, open: boolean) {
   const titleId = useId();
   const dirty = useRef(new Set<string>());
   const [confirming, setConfirming] = useState(false);
@@ -57,6 +58,12 @@ function useSheetBehavior(panel: React.RefObject<HTMLElement>, onClose: () => vo
   };
   const attemptRef = useRef(attemptClose);
   attemptRef.current = attemptClose;
+  // Back asks first when there is unsaved input; pressed again on that question it means "keep editing".
+  useBackToClose(open, () => {
+    if (confirming) setConfirming(false);
+    else attemptClose();
+    return confirming || dirty.current.size > 0;
+  });
 
   // Scroll lock for the page behind.
   useEffect(() => {
@@ -127,9 +134,9 @@ function Discard({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => v
 
 function BottomSheet({ onClose, label, children }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
-  const beh = useSheetBehavior(panel, onClose);
   const controls = useDragControls();
   const [isPresent, safeToRemove] = usePresence();
+  const beh = useSheetBehavior(panel, onClose, isPresent);
 
   const H = window.innerHeight;
   const height = () => panel.current?.offsetHeight || H;
@@ -272,7 +279,7 @@ function BottomSheet({ onClose, label, children }: SheetProps) {
 function Dialog({ onClose, label, children }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const isPresent = useIsPresent();
-  const beh = useSheetBehavior(panel, onClose);
+  const beh = useSheetBehavior(panel, onClose, isPresent);
 
   return (
     <>

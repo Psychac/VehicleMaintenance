@@ -4,6 +4,8 @@
 
 `FEEL=1 node scripts/verify-ui.mjs` checks touch feedback, the push and back swipe (including the screen underneath and its scroll position), pulling a sheet down by its content, and that figures typed in miles and gallons are stored as km and litres. The other commands below were run again on the same build.
 
+`BACK=1` checks that the phone's Back button closes the open sheet, question or menu before it leaves the screen, and that no press is wasted afterwards.
+
 Not checked: how any of it feels on a real phone, and iOS Safari.
 
 ## Dusk redesign, 27 Dec 2026
