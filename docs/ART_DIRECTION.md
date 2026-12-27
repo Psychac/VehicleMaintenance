@@ -28,6 +28,7 @@ Clear, simple and elegant, with some flair. Easy to use one-handed at a petrol p
 
 ## Where things are
 
+- `docs/design/`: the approved mockups, as pictures and as a working prototype.
 - `src/ui/`: components, with `ui.css`. Open the dev server at `#gallery` to see them all.
 - `src/screens/`: screens. `App.tsx` owns the one sheet every form and detail opens in (`Task` in `shell.tsx`).
 - `src/app.css`: screen layout.

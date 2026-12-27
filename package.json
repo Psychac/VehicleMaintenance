@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "design": "node docs/design/build.mjs",
+    "design:shots": "node docs/design/build.mjs && node docs/design/shots.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.1",
