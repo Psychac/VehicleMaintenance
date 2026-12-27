@@ -105,6 +105,19 @@ create index if not exists service_logs_vehicle_idx on service_logs (vehicle_id,
 create index if not exists reminders_vehicle_idx on reminders (vehicle_id);
 `;
 
+/**
+ * Steps that bring a database file up to date, oldest first. The file remembers how many it has had
+ * (`user_version`), so each runs once. Never change or reorder a step that has shipped: add one at the end.
+ */
+const MIGRATIONS: ((db: Database) => void)[] = [
+  // Files from before versions were recorded start here too, with or without remaining_litres.
+  (db) => {
+    db.exec(SCHEMA);
+    const has = db.selectValue("select count(*) from pragma_table_info('fuel_logs') where name = 'remaining_litres'");
+    if (!has) db.exec('alter table fuel_logs add column remaining_litres real');
+  },
+];
+
 type Row = Record<string, unknown>;
 
 /** True if the database already contains all four Vehicle Log tables. */
@@ -122,16 +135,17 @@ export function hasVehicleLogTables(db: Database): boolean {
 export class Store {
   constructor(private db: Database) {
     db.exec('pragma foreign_keys = on');
-    db.exec(SCHEMA);
-    this.addMissingColumns();
+    this.migrate();
   }
 
-  /** `create table if not exists` leaves older databases without columns added later. */
-  private addMissingColumns(): void {
-    const cols = this.select('pragma table_info(fuel_logs)');
-    if (!cols.some((c) => c.name === 'remaining_litres')) {
-      this.db.exec('alter table fuel_logs add column remaining_litres real');
-    }
+  /** All steps or none: if one fails, the file stays exactly as it was. A file from a newer app is left alone. */
+  private migrate(): void {
+    const version = Number(this.db.selectValue('pragma user_version'));
+    if (version >= MIGRATIONS.length) return;
+    this.db.transaction(() => {
+      for (const step of MIGRATIONS.slice(version)) step(this.db);
+      this.db.exec(`pragma user_version = ${MIGRATIONS.length}`);
+    });
   }
 
   private fromDb(table: TableName, row: Row): Row {

@@ -1,8 +1,9 @@
-import { loadSnapshot } from './snapshot';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { rowProblem } from './checks';
 import { loadConfig } from './config';
 import { callSqlite } from './sqlite/client';
 import { planMerge, type ConflictStrategy, type MergeReport } from './merge';
+import { loadSnapshot } from './snapshot';
 import { TABLES, type AllData, type TableName, type Tables } from './types';
 
 type Row<T extends TableName> = Tables[T];
@@ -35,11 +36,12 @@ async function migrateLegacyDemoData(): Promise<void> {
     if (localStorage.getItem(LEGACY_PREFIX + 'migrated')) return;
     const legacy = {} as Record<TableName, unknown[]>;
     for (const t of TABLES) legacy[t] = JSON.parse(localStorage.getItem(LEGACY_PREFIX + t) ?? '[]');
+    const wanted = legacy.vehicles.length > 0 && !(await callSqlite<AllData>('listAll')).vehicles.length;
+    if (wanted) await callSqlite('restore', legacy);
+    // Only once the import has worked, so a failed one is tried again next time.
     localStorage.setItem(LEGACY_PREFIX + 'migrated', '1');
-    if (!legacy.vehicles.length) return;
-    const existing = await callSqlite<AllData>('listAll');
-    if (existing.vehicles.length) return;
-    await callSqlite('restore', legacy);
+    // Imported, so the old copy is no longer needed. One that was not imported is left alone.
+    if (wanted) for (const t of TABLES) localStorage.removeItem(LEGACY_PREFIX + t);
   } catch {
     /* legacy data stays in localStorage untouched; nothing to do */
   }
@@ -74,6 +76,12 @@ function fail(error: { message: string } | null) {
   if (error) throw new Error(error.message);
 }
 
+/** Same rules for both storages. Imports and Undo don't pass here: an odd old entry must never block those. */
+function verify(table: TableName, row: object): void {
+  const problem = rowProblem(table, row);
+  if (problem) throw new Error(problem);
+}
+
 export async function listAll(): Promise<AllData> {
   if (isLocalMode) return callSqlite<AllData>('listAll');
   const results = await Promise.all(TABLES.map((t) => client().from(t).select('*').order('created_at')));
@@ -83,6 +91,7 @@ export async function listAll(): Promise<AllData> {
 }
 
 export async function insertRow<T extends TableName>(table: T, row: NewRow<T>): Promise<Row<T>> {
+  verify(table, row);
   if (isLocalMode) return callSqlite<Row<T>>('insert', table, row);
   const { data, error } = await client().from(table).insert(row).select().single();
   fail(error);
@@ -94,6 +103,7 @@ export async function updateRow<T extends TableName>(
   id: string,
   patch: Partial<Row<T>>
 ): Promise<void> {
+  verify(table, patch);
   if (isLocalMode) return callSqlite('update', table, id, patch);
   const { error } = await client().from(table).update(patch).eq('id', id);
   fail(error);

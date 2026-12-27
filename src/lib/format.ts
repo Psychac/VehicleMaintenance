@@ -64,6 +64,7 @@ export function daysFromToday(iso: string, now: Date = new Date()): number {
 export function fmtShortDate(iso: string | null | undefined, now: Date = new Date()) {
   if (!iso) return '—';
   const d = new Date(iso + 'T00:00:00');
+  if (Number.isNaN(d.getTime())) return iso;
   return (d.getFullYear() === now.getFullYear() ? dateNoYear() : dateWithYear()).format(d);
 }
 

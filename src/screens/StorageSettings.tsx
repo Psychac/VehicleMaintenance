@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { findProblems } from '../lib/checks';
 import { loadConfig, saveConfig, type BackendKind } from '../lib/config';
 import { discardPendingCopy, isLocalMode, stashDataForSwitch } from '../lib/db';
 import type { ConflictStrategy } from '../lib/merge';
+import type { AllData } from '../lib/types';
 import { Banner, Button, FieldCard, GroupHeader, Segmented, TextField, Toggle } from '../ui';
 
 /** Columns the app reads and writes; a Supabase project missing any of them has an outdated schema. */
@@ -13,7 +15,7 @@ const REQUIRED_COLUMNS: Record<string, string> = {
 };
 
 /** Chooses where data lives: on this device (SQLite) or in the user's own Supabase project. */
-export default function StorageSettings() {
+export default function StorageSettings({ data }: { data?: AllData }) {
   const saved = loadConfig();
   const [backend, setBackend] = useState<BackendKind>(saved.backend);
   const [busy, setBusy] = useState(false);
@@ -29,6 +31,10 @@ export default function StorageSettings() {
     const supabaseKey = String(f.get('key') ?? '').trim();
     if (backend === 'supabase' && (!/^https?:\/\/\S+/.test(supabaseUrl) || !supabaseKey)) {
       setMsg('Enter your project URL and anon key.');
+      return;
+    }
+    if (backend === 'supabase' && switching && copy && data && findProblems(data).length) {
+      setMsg('Supabase would refuse the entries listed above. Correct them first, then copy your data.');
       return;
     }
     setBusy(true);

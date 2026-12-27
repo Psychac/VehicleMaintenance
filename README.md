@@ -83,6 +83,8 @@ into either storage.
 4. Run `npm run dev`, open **Settings → Storage**, choose Supabase and enter the URL and anon key. Create your
    account and sign in.
 
+**Already set up?** Run the latest `supabase/schema.sql` again after updating. It is safe to repeat and changes no entries.
+
 The anon key is safe to ship in a website. Row-level security in the schema means each signed-in user can only read
 and write their own rows.
 

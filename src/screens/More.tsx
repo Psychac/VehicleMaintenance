@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { IconCar, IconDatabase, IconDownload, IconFile, IconSheet, IconUpload, IconUser } from '../components/icons';
+import { findProblems, type Problem } from '../lib/checks';
 import { dataToSqliteFile, isLocalMode, restoreAll, sqliteFileToData, storageStatus, supabase } from '../lib/db';
 import { fmtNum, fmtShortDate, today } from '../lib/format';
 import { loadTheme, saveTheme, type Theme } from '../lib/theme';
@@ -20,7 +21,7 @@ export default function More({ data, sub }: { data: AllData; sub?: Section }) {
   const page = {
     vehicles: <Vehicles data={data} titled={wide} />,
     backup: <Backup data={data} />,
-    storage: <Storage />,
+    storage: <Storage data={data} />,
     account: <Account />,
   }[current];
 
@@ -212,11 +213,38 @@ function Backup({ data }: { data: AllData }) {
   );
 }
 
-function Storage() {
+/** Opens the form of an entry that needs correcting. */
+function useCorrect() {
+  const { open } = useShell();
+  return (p: Problem) => {
+    if (p.table === 'vehicles') open({ view: 'vehicle', row: p.row });
+    else if (p.table === 'fuel_logs') open({ view: 'fuel', row: p.row });
+    else if (p.table === 'service_logs') open({ view: 'service', row: p.row });
+    else open({ view: 'reminder', row: p.row });
+  };
+}
+
+const problemTitle = (p: Problem) =>
+  p.table === 'vehicles'
+    ? p.row.name || 'Vehicle'
+    : p.table === 'fuel_logs'
+      ? `Fill-up, ${fmtShortDate(p.row.date)}`
+      : p.row.title || (p.table === 'reminders' ? 'Reminder' : 'Service entry');
+
+function Storage({ data }: { data: AllData }) {
+  const correct = useCorrect();
+  const problems = findProblems(data);
   return (
     <>
       {isLocalMode && !storageStatus.persistent && storageStatus.reason && <Banner tone="warning">Not saving to this device right now: {storageStatus.reason}.</Banner>}
-      <StorageSettings />
+      {problems.length > 0 && (
+        <ListGroup title="Entries to check" footer="They are kept as they are until you correct them.">
+          {problems.map((p) => (
+            <Row key={p.row.id} title={problemTitle(p)} subtitle={p.message} onPress={() => correct(p)} chevron />
+          ))}
+        </ListGroup>
+      )}
+      <StorageSettings data={data} />
     </>
   );
 }

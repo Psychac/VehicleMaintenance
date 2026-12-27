@@ -14,6 +14,12 @@ Run against the production build (`npx vite build`, then `npx vite preview --por
 | `WIDTHPROBE=1 node scripts/verify-ui.mjs` | no sideways overflow during transitions | 0 px |
 | `PERF_ONLY=1 node scripts/verify-ui.mjs` | speed | content in 0.18 s, 0.56 s at 4x CPU throttle; steady 60 fps at normal speed; no layout shift. At 4x throttle, switching tabs takes 57 to 198 ms with single frames up to 217 ms |
 
+## Database, 27 Dec 2026
+
+- **Data loss fixed.** When the on-device database could not be opened, the SQLite library deleted it (its default). That normally fails while another copy of the app holds the file, but succeeds if the copy closes at that moment. Refusing the first open attempt on purpose: the previous release and the first redesign build lost all 60 test fill-ups, the fixed build kept them. `src/lib/sqlite/safety.test.ts` guards the option.
+- **Upgrade.** A database made by the previous release (60 fill-ups, 14 services, 4 reminders, one with negative litres) opens in the new version with every entry identical, and still opens in the previous release afterwards.
+- **Supabase.** `supabase/schema.sql` was run twice over the previous schema in a local Postgres (PGlite): entries identical, impossible values refused, entries can no longer be attached to another user's vehicle. Not run against a real Supabase project.
+
 Known exception: single chart bars are narrower than 44 px. They are as tall as the chart, and the lists below hold the same figures.
 
 Not checked: a real phone (feel of gestures, haptics, screen readers, iOS Safari) and signing in with Supabase.

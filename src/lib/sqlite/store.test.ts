@@ -43,6 +43,31 @@ describe('Store', () => {
     expect(all.vehicles[0].name).toBe('Renamed');
   });
 
+  it('brings an old file up to date without touching its entries', () => {
+    const db = new sqlite3.oo1.DB(':memory:');
+    new Store(db);
+    // A file as the first release left it: no version, no remaining_litres, and an entry today's rules would refuse.
+    db.exec(`alter table fuel_logs drop column remaining_litres;
+      pragma user_version = 0;
+      insert into vehicles (id, name) values ('v', 'Car');
+      insert into fuel_logs (id, vehicle_id, date, odometer, litres, total_cost) values ('a', 'v', '2025-01-01', 10, 5, 50), ('b', 'v', '2025-02-01', 20, -5, 50);`);
+    const before = db.selectObjects('select * from fuel_logs order by id');
+    const all = new Store(db).listAll();
+    expect(all.fuel_logs).toHaveLength(2);
+    expect(db.selectObjects('select * from fuel_logs order by id')).toEqual(before.map((r) => ({ ...r, remaining_litres: null })));
+    expect(db.selectValue('pragma user_version')).toBe(1);
+    // Opening again changes nothing.
+    expect(new Store(db).listAll()).toEqual(all);
+  });
+
+  it('leaves a file from a newer version alone', () => {
+    const db = new sqlite3.oo1.DB(':memory:');
+    new Store(db).insert('vehicles', { name: 'Car' });
+    db.exec('pragma user_version = 99');
+    expect(new Store(db).listAll().vehicles).toHaveLength(1);
+    expect(db.selectValue('pragma user_version')).toBe(99);
+  });
+
   it('exports to a file and detects the tables', () => {
     const s = fresh();
     expect(hasVehicleLogTables(new sqlite3.oo1.DB(':memory:'))).toBe(false);
