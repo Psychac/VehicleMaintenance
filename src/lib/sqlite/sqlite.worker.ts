@@ -35,9 +35,10 @@ async function open(): Promise<{ persistent: boolean; reason?: string; locked?: 
   // seconds, so retry before giving up on persistent storage.
   for (let attempt = 0; attempt <= LOCK_RETRIES && !db; attempt++) {
     try {
-      // Without this option the library answers every retry with the first failure it remembered.
-      // (It is missing from the package's types.)
-      const options = { clearOnInit: false, forceReinitIfPreviouslyFailed: true };
+      // preserveOnInitFailure is essential: without it the library DELETES the database when it can't be opened,
+      // which succeeds if the other copy lets go at that very moment. forceReinitIfPreviouslyFailed: without it,
+      // every retry gets the first failure the library remembered. (Both are missing from the package's types.)
+      const options = { clearOnInit: false, preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true };
       const pool = await sqlite3.installOpfsSAHPoolVfs(options);
       db = new pool.OpfsSAHPoolDb('/vehicle-log.sqlite3');
     } catch (e) {
