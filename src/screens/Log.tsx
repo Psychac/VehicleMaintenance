@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IconFuel, IconWrench } from '../components/icons';
 import { averageEfficiency, fuelEfficiency, type FuelRow } from '../lib/calc';
-import { fmtDec, fmtFixed, fmtKm, fmtMileage, fmtMoney, fmtMonth, fmtNum, fmtRate, fmtRelDate, fmtShortDate } from '../lib/format';
+import { fmtCost, fmtFixed, fmtFuel, fmtKm, fmtMileage, fmtMoney, fmtMonth, fmtOdo, fmtRate, fmtRelDate, fmtShortDate, fmtVolume } from '../lib/format';
+import { economyUnit, perVolume, showEconomy, useUnits, volumeName } from '../lib/units';
 import { SERVICE_CATEGORIES, type ServiceLog } from '../lib/types';
 import { Button, DataTable, EmptyState, Fade, HeroTitle, Inspector, Level, ListGroup, Row, Screen, Segmented, haptic, useHasInspector, useIsDesktop, useIsWide, type Column } from '../ui';
 import { CategoryIcon, categoryLabel, entryRowActions, plural, useDetails, useEntryActions, type VehicleScope } from './shared';
@@ -24,21 +25,22 @@ function groupBy<T>(rows: T[], key: (r: T) => string) {
   return out;
 }
 
-const FUEL_COLUMNS: Column<FuelRow>[] = [
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const fuelColumns = (): Column<FuelRow>[] => [
   { key: 'date', label: 'Date', strong: true, render: (r) => fmtShortDate(r.date), sort: (r) => r.date },
-  { key: 'odo', label: 'Odometer', numeric: true, render: (r) => fmtNum(Number(r.odometer)), sort: (r) => Number(r.odometer) },
-  { key: 'litres', label: 'Litres', numeric: true, render: (r) => fmtDec(Number(r.litres)), sort: (r) => Number(r.litres) },
-  { key: 'cost', label: 'Cost', numeric: true, render: (r) => fmtMoney(Number(r.total_cost)), sort: (r) => Number(r.total_cost) },
-  { key: 'ppl', label: 'Per litre', numeric: true, render: (r) => (Number(r.litres) > 0 ? fmtRate(Number(r.total_cost) / Number(r.litres)) : '–'), sort: (r) => Number(r.total_cost) / (Number(r.litres) || 1) },
-  { key: 'eff', label: 'km/L', numeric: true, strong: true, render: (r) => (r.efficiency !== null ? fmtFixed(r.efficiency) : r.full_tank ? '–' : 'Partial'), sort: (r) => r.efficiency ?? -1 },
+  { key: 'odo', label: 'Odometer', numeric: true, render: (r) => fmtOdo(Number(r.odometer)), sort: (r) => Number(r.odometer) },
+  { key: 'litres', label: `${capital(volumeName())}s`, numeric: true, render: (r) => fmtFuel(Number(r.litres)), sort: (r) => Number(r.litres) },
+  { key: 'cost', label: 'Cost', numeric: true, render: (r) => fmtCost(Number(r.total_cost)), sort: (r) => Number(r.total_cost) },
+  { key: 'ppl', label: `Per ${volumeName()}`, numeric: true, render: (r) => (Number(r.litres) > 0 ? fmtRate(perVolume(Number(r.total_cost), Number(r.litres))) : '–'), sort: (r) => Number(r.total_cost) / (Number(r.litres) || 1) },
+  { key: 'eff', label: economyUnit(), numeric: true, strong: true, render: (r) => (r.efficiency !== null ? fmtFixed(showEconomy(r.efficiency)) : r.full_tank ? '–' : 'Partial'), sort: (r) => (r.efficiency !== null ? showEconomy(r.efficiency) : -1) },
 ];
 const SERVICE_COLUMNS: Column<ServiceLog>[] = [
   { key: 'date', label: 'Date', render: (r) => fmtShortDate(r.date), sort: (r) => r.date },
   { key: 'title', label: 'Entry', strong: true, render: (r) => r.title, sort: (r) => r.title },
   { key: 'cat', label: 'Category', render: (r) => categoryLabel(r.category), sort: (r) => r.category },
   { key: 'vendor', label: 'Garage', render: (r) => r.vendor ?? '–', sort: (r) => r.vendor ?? '' },
-  { key: 'odo', label: 'Odometer', numeric: true, render: (r) => (r.odometer != null ? fmtNum(Number(r.odometer)) : '–'), sort: (r) => Number(r.odometer ?? 0) },
-  { key: 'cost', label: 'Cost', numeric: true, render: (r) => fmtMoney(Number(r.cost)), sort: (r) => Number(r.cost) },
+  { key: 'odo', label: 'Odometer', numeric: true, render: (r) => (r.odometer != null ? fmtOdo(Number(r.odometer)) : '–'), sort: (r) => Number(r.odometer ?? 0) },
+  { key: 'cost', label: 'Cost', numeric: true, render: (r) => fmtCost(Number(r.cost)), sort: (r) => Number(r.cost) },
 ];
 const BY_DATE = { key: 'date', dir: 'desc' } as const;
 
@@ -52,6 +54,9 @@ export default function Log({ scope }: { scope: VehicleScope }) {
   const inspector = useHasInspector();
   const panel = desktop ? inspector : wide;
   const kind = shell.logKind;
+  const units = useUnits();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the columns name and convert to the current units
+  const columns = useMemo(fuelColumns, [units]);
   const [category, setCategory] = useState('all');
   const [limit, setLimit] = useState(PAGE);
 
@@ -89,8 +94,8 @@ export default function Log({ scope }: { scope: VehicleScope }) {
               key={r.id}
               media={<Level value={r.efficiency !== null && best ? r.efficiency / best : 0} />}
               title={fmtRelDate(r.date)}
-              subtitle={`${fmtDec(Number(r.litres))} L · ${fmtKm(Number(r.odometer))}`}
-              value={fmtMoney(Number(r.total_cost))}
+              subtitle={`${fmtVolume(Number(r.litres))} · ${fmtKm(Number(r.odometer))}`}
+              value={fmtCost(Number(r.total_cost))}
               note={r.efficiency !== null ? fmtMileage(r.efficiency) : r.full_tank ? undefined : 'Partial'}
               selected={r.id === picked}
               onPress={() => shell.show('fuel', r.id)}
@@ -107,7 +112,7 @@ export default function Log({ scope }: { scope: VehicleScope }) {
               icon={<CategoryIcon category={r.category} />}
               title={r.title}
               subtitle={[fmtRelDate(r.date), r.odometer != null && fmtKm(Number(r.odometer))].filter(Boolean).join(' · ')}
-              value={fmtMoney(Number(r.cost))}
+              value={fmtCost(Number(r.cost))}
               note={categoryLabel(r.category)}
               selected={r.id === picked}
               onPress={() => shell.show('service', r.id)}
@@ -118,7 +123,7 @@ export default function Log({ scope }: { scope: VehicleScope }) {
       ));
 
   const table = isFuel ? (
-    <DataTable key="fuel" label="Fill-ups" columns={FUEL_COLUMNS} rows={fuelRows} rowKey={(r) => r.id} selectedId={picked} onSelect={(r) => shell.show('fuel', r.id)} menu={(r) => fuelActions(r).menu!} defaultSort={BY_DATE} />
+    <DataTable key="fuel" label="Fill-ups" columns={columns} rows={fuelRows} rowKey={(r) => r.id} selectedId={picked} onSelect={(r) => shell.show('fuel', r.id)} menu={(r) => fuelActions(r).menu!} defaultSort={BY_DATE} />
   ) : (
     <DataTable key="service" label="Service entries" columns={SERVICE_COLUMNS} rows={serviceRows} rowKey={(r) => r.id} selectedId={picked} onSelect={(r) => shell.show('service', r.id)} menu={(r) => serviceActions(r).menu!} defaultSort={BY_DATE} />
   );

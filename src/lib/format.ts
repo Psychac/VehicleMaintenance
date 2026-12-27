@@ -1,26 +1,44 @@
-const currency = (import.meta.env.VITE_CURRENCY as string | undefined) || 'INR';
+import { distanceUnit, economyUnit, showDistance, showEconomy, showVolume, units, volumeUnit } from './units';
 
 /** Created on first use: building Intl formatters is not free, and none are needed before the first render. */
 const once = <T>(make: () => T) => {
   let value: T | undefined;
   return () => (value ??= make());
 };
-const money = once(() => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }));
+/** The same, but rebuilt when the currency changes. */
+const inCurrency = (options: Intl.NumberFormatOptions) => {
+  let made: { currency: string; format: Intl.NumberFormat } | undefined;
+  return () => {
+    const { currency } = units();
+    if (made?.currency !== currency) made = { currency, format: new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', ...options }) };
+    return made.format;
+  };
+};
+const money = inCurrency({ maximumFractionDigits: 0 });
+const exact = inCurrency({});
 const num = once(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }));
-const rate = once(() => new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const rate = inCurrency({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dec2 = once(() => new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const dec = once(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }));
 
+/** Totals, without small change. */
 export const fmtMoney = (v: number) => money().format(v);
-export const fmtKm = (v: number) => `${num().format(v)} km`;
+/** What one entry cost: with cents where people pay in them, whole rupees otherwise. */
+export const fmtCost = (v: number) => (units().currency === 'INR' ? money() : exact()).format(v);
+/** Distances, amounts of fuel and mileage arrive as stored (km, litres, km/L) and are shown in the chosen units. */
+export const fmtOdo = (km: number) => num().format(showDistance(km));
+export const fmtKm = (km: number) => `${fmtOdo(km)} ${distanceUnit()}`;
+export const fmtFuel = (litres: number) => dec().format(showVolume(litres));
+export const fmtVolume = (litres: number) => `${fmtFuel(litres)} ${volumeUnit()}`;
 export const fmtNum = (v: number) => num().format(v);
-/** Prices per litre and per km, to the paisa. */
+/** Prices per litre and per km (or gallon and mile), to the paisa or cent. */
 export const fmtRate = (v: number) => rate().format(v);
 /** Always two decimals, so figures line up: 15.00 km/L. */
-export const fmtMileage = (v: number) => `${dec2().format(v)} km/L`;
+export const fmtMileage = (kmPerLitre: number) => `${fmtFixed(showEconomy(kmPerLitre))} ${economyUnit()}`;
 export const fmtFixed = (v: number) => dec2().format(v);
 /** The currency sign on its own, for the unit beside an amount field. */
-export const currencySign = () => money().formatToParts(0).find((p) => p.type === 'currency')?.value ?? '';
+export const currencySign = (currency = units().currency) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency;
 export const fmtDec = (v: number) => dec().format(v);
 
 // toLocaleDateString builds a new formatter on every call (slow in a long list); reuse these.

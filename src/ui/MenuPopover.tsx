@@ -5,7 +5,6 @@ import { spring, fadeMotion } from '../design/tokens';
 import { placeMenu, type MenuPlacement } from './gestures';
 import type { MenuAction } from './ContextMenu';
 import { MotionScope } from './MotionScope';
-import { usePress } from './press';
 
 const EDGE_MARGIN = 8;
 
@@ -100,9 +99,8 @@ function MenuPopover({ point, actions, onClose }: { point: { x: number; y: numbe
 }
 
 function MenuItem({ action, onSelect }: { action: MenuAction; onSelect: () => void }) {
-  const press = usePress<HTMLButtonElement>();
   return (
-    <button {...press} type="button" role="menuitem" className="ui-menu-item" data-destructive={action.destructive || undefined} onClick={onSelect}>
+    <button type="button" role="menuitem" className="ui-menu-item" data-destructive={action.destructive || undefined} onClick={onSelect}>
       {action.label}
     </button>
   );

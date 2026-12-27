@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { IconChevronDown } from '../components/icons';
 import { fuelEfficiency } from '../lib/calc';
 import { insertRow, updateRow } from '../lib/db';
-import { currencySign, fmtKm, fmtMileage, fmtNum, numOrNull, strOrNull, today } from '../lib/format';
+import { currencySign, fmtKm, fmtMileage, fmtNum, fmtOdo, numOrNull, strOrNull, today } from '../lib/format';
+import { distanceUnit, fieldValue, readDistance, readVolume, showDistance, showVolume, volumeUnit } from '../lib/units';
 import { dueText } from '../lib/due';
 import { SERVICE_CATEGORIES, type FuelLog, type ServiceLog } from '../lib/types';
-import { Button, ChoiceField, FieldCard, Segmented, SheetHead, TextArea, TextField, Toggle, useToast } from '../ui';
+import { Button, ChoiceField, FieldCard, Roll, Segmented, SheetHead, TextArea, TextField, Toggle, useToast } from '../ui';
 import { SheetForm, useEntryForm } from './forms';
 import { categoryLabel, odometerOf, reminderRows, useEntryActions, type VehicleScope } from './shared';
 import { useShell, type EntryKind } from './shell';
@@ -42,7 +43,7 @@ export function EntryForm({ scope, start, row }: { scope: VehicleScope; start: E
 /** Optional fields stay folded away on a new entry. */
 function More({ label, open, children }: { label: string; open: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(open);
-  if (shown) return <>{children}</>;
+  if (shown) return open ? <>{children}</> : <div className="ui-reveal">{children}</div>;
   return (
     <div className="ui-sheet-more">
       <Button variant="tertiary" trailingIcon={<IconChevronDown size={18} />} onClick={() => setShown(true)}>
@@ -75,10 +76,10 @@ function FuelFields({ scope, log, hidden }: { scope: VehicleScope; log?: FuelLog
 
   const read = (f: FormData) => ({
     date: String(f.get('date')) || today(),
-    odometer: numOrNull(f.get('odometer')),
-    litres: numOrNull(f.get('litres')),
+    odometer: readDistance(numOrNull(f.get('odometer')), log?.odometer),
+    litres: readVolume(numOrNull(f.get('litres')), log?.litres),
     full: f.get('full_tank') === 'on',
-    left: numOrNull(f.get('remaining_litres')),
+    left: readVolume(numOrNull(f.get('remaining_litres')), log?.remaining_litres),
   });
 
   const save = async (f: FormData) => {
@@ -87,7 +88,7 @@ function FuelFields({ scope, log, hidden }: { scope: VehicleScope; log?: FuelLog
     if (
       !form.check({
         odometer: !(d.odometer !== null && d.odometer > 0) && 'Enter the reading',
-        litres: !(d.litres !== null && d.litres > 0) && 'Enter the litres',
+        litres: !(d.litres !== null && d.litres > 0) && 'Enter the amount',
         total_cost: !(cost !== null && cost >= 0) && 'Enter the cost',
       })
     )
@@ -113,21 +114,21 @@ function FuelFields({ scope, log, hidden }: { scope: VehicleScope; log?: FuelLog
   };
 
   return (
-    <SheetForm form={form} save={log ? 'Save changes' : 'Save fill-up'} what="save the fill-up" onSave={save} onEdit={(f) => setDraft(read(f))} hidden={hidden}>
+    <SheetForm form={form} save={log ? 'Save changes' : 'Save fill-up'} what="save the fill-up" onSave={save} onEdit={(f) => setDraft(read(f))} hidden={hidden} from={log ? undefined : 'left'}>
       <FieldCard>
         <TextField
           big
           label="Odometer"
-          unit="km"
+          unit={distanceUnit()}
           name="odometer"
           inputMode="decimal"
           enterKeyHint="next"
-          placeholder={fmtNum(odometerOf(scope))}
-          defaultValue={log?.odometer ?? ''}
+          placeholder={fmtOdo(odometerOf(scope))}
+          defaultValue={fieldValue(log?.odometer, showDistance)}
           error={form.errors.odometer}
           onChange={() => form.clearError('odometer')}
         />
-        <TextField big label="Fuel" unit="L" name="litres" inputMode="decimal" enterKeyHint="next" placeholder="0" defaultValue={log?.litres ?? ''} error={form.errors.litres} onChange={() => form.clearError('litres')} />
+        <TextField big label="Fuel" unit={volumeUnit()} name="litres" inputMode="decimal" enterKeyHint="next" placeholder="0" defaultValue={fieldValue(log?.litres, showVolume)} error={form.errors.litres} onChange={() => form.clearError('litres')} />
         <TextField
           big
           label="Cost"
@@ -151,12 +152,12 @@ function FuelFields({ scope, log, hidden }: { scope: VehicleScope; log?: FuelLog
           <TextField
             label="Fuel left before filling"
             hint="From the dashboard display"
-            unit="L"
+            unit={volumeUnit()}
             name="remaining_litres"
             inputMode="decimal"
             enterKeyHint="next"
             placeholder="Optional"
-            defaultValue={log?.remaining_litres ?? ''}
+            defaultValue={fieldValue(log?.remaining_litres, showVolume)}
           />
           <TextField label="Station" name="station" autoCapitalize="words" enterKeyHint="next" placeholder="Optional" defaultValue={log?.station ?? ''} />
           <TextArea label="Notes" name="notes" rows={1} autoCapitalize="sentences" placeholder="Optional" defaultValue={log?.notes ?? ''} />
@@ -182,7 +183,7 @@ function FuelFields({ scope, log, hidden }: { scope: VehicleScope; log?: FuelLog
 /** Works out this tank's mileage while you type, and points out a reading that doesn't fit the entries around it. */
 function LiveMileage({ scope, draft, id }: { scope: VehicleScope; draft: Draft; id?: string }) {
   const { odometer, litres, date, full, left } = draft;
-  let title = 'Mileage';
+  let title: ReactNode = 'Mileage';
   let text = 'Add odometer and fuel to see it';
   let share = 0;
   if (odometer && litres) {
@@ -196,7 +197,7 @@ function LiveMileage({ scope, draft, id }: { scope: VehicleScope; draft: Draft; 
       title = 'Check the reading';
       text = odometer < before ? `Your last one was ${fmtKm(before)}` : `A later one was ${fmtKm(after)}`;
     } else if (me.efficiency !== null) {
-      title = fmtMileage(me.efficiency);
+      title = <Roll text={fmtMileage(me.efficiency)} />;
       text = `${fmtKm(me.distance ?? 0)} since the last ${full ? 'full tank' : 'fill-up'}`;
       share = me.efficiency / (Math.max(...rows.map((r) => r.efficiency ?? 0)) * 1.1);
     } else if (full) {
@@ -234,7 +235,7 @@ function ServiceFields({ scope, log, hidden }: { scope: VehicleScope; log?: Serv
     const values = {
       vehicle_id: log?.vehicle_id ?? scope.vehicle.id,
       date: String(f.get('date')) || today(),
-      odometer: numOrNull(f.get('odometer')),
+      odometer: readDistance(numOrNull(f.get('odometer')), log?.odometer),
       category: String(f.get('category') ?? 'service'),
       title: String(f.get('title')).trim(),
       cost: cost!,
@@ -256,7 +257,7 @@ function ServiceFields({ scope, log, hidden }: { scope: VehicleScope; log?: Serv
   };
 
   return (
-    <SheetForm form={form} save={log ? 'Save changes' : 'Save service'} what="save the entry" onSave={save} hidden={hidden}>
+    <SheetForm form={form} save={log ? 'Save changes' : 'Save service'} what="save the entry" onSave={save} hidden={hidden} from={log ? undefined : 'right'}>
       <FieldCard>
         <TextField
           stack
@@ -265,7 +266,7 @@ function ServiceFields({ scope, log, hidden }: { scope: VehicleScope; log?: Serv
           name="title"
           autoCapitalize="sentences"
           enterKeyHint="next"
-          placeholder="10,000 km service"
+          placeholder={`${fmtNum(10000)} ${distanceUnit()} service`}
           defaultValue={log?.title ?? ''}
           error={form.errors.title}
           onChange={() => form.clearError('title')}
@@ -283,7 +284,7 @@ function ServiceFields({ scope, log, hidden }: { scope: VehicleScope; log?: Serv
       </FieldCard>
       <FieldCard>
         <TextField label="Date" name="date" type="date" defaultValue={log?.date ?? today()} />
-        <TextField label="Odometer" unit="km" name="odometer" inputMode="decimal" enterKeyHint="done" placeholder={fmtNum(odometerOf(scope))} defaultValue={log?.odometer ?? ''} />
+        <TextField label="Odometer" unit={distanceUnit()} name="odometer" inputMode="decimal" enterKeyHint="done" placeholder={fmtOdo(odometerOf(scope))} defaultValue={fieldValue(log?.odometer, showDistance)} />
       </FieldCard>
       {!log && reminders.length > 0 && (
         <FieldCard title="Also mark as done" footer="Restarts the reminder from this date and odometer.">

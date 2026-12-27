@@ -3,7 +3,7 @@
  * (src/design/tokens.ts). Geometry is in px on purpose: large text then gets the room, not the gaps.
  * Media queries use the documented breakpoints (740 tablet, 1080 desktop, 1240 table plus panel).
  *
- * Touch-down feedback is `[data-pressed]`, set by usePress() on pointer-down. Hover styles are
+ * Touch-down feedback is `[data-pressed]`, set by installPress() on pointer-down: down is quick, letting go springs. Hover styles are
  * wrapped in (hover: hover) so they never stick on touch screens.
  */
 
@@ -124,8 +124,8 @@ button.ui-row,
   letter-spacing: var(--tracking-callout);
   text-align: center;
   transition:
-    transform 0.3s var(--ease-out),
-    filter var(--fade-fast),
+    transform var(--spring-bouncy-ms) var(--spring-bouncy),
+    filter var(--fade-standard),
     opacity var(--fade-standard);
 }
 .ui-btn[data-size='large'] {
@@ -160,6 +160,13 @@ button.ui-row,
 }
 .ui-btn[data-pressed] {
   transform: scale(var(--motion-press-scale-button));
+  filter: brightness(var(--motion-press-brightness));
+  transition-duration: 0.1s;
+  transition-timing-function: var(--ease-fade);
+}
+.ui-btn[data-variant='tertiary'][data-pressed] {
+  opacity: var(--motion-press-dim-icon);
+  filter: none;
 }
 .ui-btn:disabled {
   opacity: var(--opacity-disabled);
@@ -173,6 +180,7 @@ button.ui-row,
   align-items: center;
   gap: 8px;
   min-width: 0;
+  transition: opacity var(--fade-standard);
 }
 .ui-btn-text {
   min-width: 0;
@@ -186,6 +194,7 @@ button.ui-row,
   inset: 0;
   display: grid;
   place-items: center;
+  animation: ui-fade-in var(--fade-standard);
 }
 
 /* Two to a row; the main one takes the whole width. */
@@ -224,12 +233,13 @@ button.ui-row,
 .ui-icon-btn-glyph {
   display: grid;
   transition:
-    transform var(--spring-press-ms) var(--spring-press),
-    opacity var(--fade-fast);
+    transform var(--spring-bouncy-ms) var(--spring-bouncy),
+    opacity var(--fade-standard);
 }
 .ui-icon-btn[data-pressed] .ui-icon-btn-glyph {
   transform: scale(var(--motion-press-scale-icon));
   opacity: var(--motion-press-dim-icon);
+  transition-duration: 0.1s;
 }
 
 /* ---------------------------------------------------------------- Groups, cards and rows */
@@ -308,7 +318,7 @@ button.ui-row,
   padding: 10px 16px;
   text-align: left;
   -webkit-touch-callout: none;
-  transition: background-color var(--fade-fast);
+  transition: background-color 0.35s var(--ease-fade);
 }
 .ui-row-line {
   display: flex;
@@ -698,8 +708,13 @@ button.ui-row:disabled {
   font-weight: 500;
   letter-spacing: var(--tracking-subhead);
   transition:
+    transform var(--spring-bouncy-ms) var(--spring-bouncy),
     background-color 0.25s,
     color 0.25s;
+}
+.ui-chip[data-pressed] {
+  transform: scale(var(--motion-press-scale-button));
+  transition-duration: 0.1s, 0.25s, 0.25s;
 }
 .ui-chip input {
   position: absolute;
@@ -785,13 +800,22 @@ button.ui-row:disabled {
   border-radius: var(--radius-full);
   background: var(--color-thumb);
   box-shadow: var(--shadow-pill);
-  transition: transform 0.35s var(--ease-out);
+  transition:
+    transform var(--spring-snappy-ms) var(--spring-snappy),
+    width var(--spring-snappy-ms) var(--spring-snappy);
 }
 .ui-toggle-input:checked + .ui-toggle-track {
   background: var(--color-toggle-on);
 }
 .ui-toggle-input:checked + .ui-toggle-track .ui-toggle-thumb {
   transform: translateX(22px);
+}
+/* Held: the thumb stretches towards the other side. */
+.ui-toggle[data-pressed] .ui-toggle-thumb {
+  width: 32px;
+}
+.ui-toggle[data-pressed] .ui-toggle-input:checked + .ui-toggle-track .ui-toggle-thumb {
+  transform: translateX(16px);
 }
 .ui-toggle-input:focus-visible + .ui-toggle-track {
   outline: var(--focus-width) solid var(--color-data);
@@ -823,7 +847,16 @@ button.ui-row:disabled {
   box-shadow: var(--shadow-pill);
   pointer-events: none;
   transform: translateX(calc(var(--i) * 100%));
-  transition: transform 0.45s var(--ease-out);
+  transition:
+    transform var(--spring-smooth-ms) var(--spring-smooth),
+    scale var(--spring-snappy-ms) var(--spring-snappy),
+    opacity var(--fade-standard);
+}
+.ui-seg:has([data-active][data-pressed]) .ui-seg-pill {
+  scale: 0.96;
+}
+.ui-seg[data-none] .ui-seg-pill {
+  opacity: 0;
 }
 .ui-seg[data-tone='hero'] .ui-seg-pill {
   background: var(--color-on-hero);
@@ -879,9 +912,21 @@ button.ui-row:disabled {
   inset: auto 0 0;
   max-height: calc(100dvh - 40px);
   border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
-  /* The spring settles past its rest point by a hair; this keeps the page from showing under it. */
-  box-shadow: 0 40px 0 var(--color-sheet);
   will-change: transform;
+}
+/* More sheet below the screen edge, for when it springs past its rest point or shrinks to a new height. */
+.ui-sheet-bottom::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: var(--color-sheet);
+}
+.ui-reveal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  animation: ui-enter 0.4s var(--ease-out);
 }
 .ui-dialog-wrap {
   position: fixed;
@@ -1090,6 +1135,7 @@ button.ui-row:disabled {
   pointer-events: auto;
 }
 .ui-tabbar {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1102,7 +1148,25 @@ button.ui-row:disabled {
   backdrop-filter: var(--material-filter);
   box-shadow: var(--shadow-dock);
 }
+.ui-tab-pill {
+  position: absolute;
+  inset: 5px auto 5px 5px;
+  width: calc((100% - 10px) / 4);
+  border-radius: 28px;
+  background: var(--color-tint);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform var(--spring-smooth-ms) var(--spring-smooth);
+}
+@keyframes tab-pop {
+  35% {
+    transform: scale(1.16);
+  }
+}
+.ui-tabbar[data-used] .ui-tab[data-active] .icon {
+  animation: tab-pop 0.4s var(--ease-out);
+}
 .ui-tab {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1112,9 +1176,8 @@ button.ui-row:disabled {
   border-radius: 28px;
   color: var(--color-muted);
   transition:
-    background-color 0.25s,
     color 0.25s,
-    transform var(--spring-press-ms) var(--spring-press);
+    transform var(--spring-bouncy-ms) var(--spring-bouncy);
 }
 /* Tab labels stop growing at the width of their tab; the accessible name and icon carry the rest. */
 .ui-tab .ui-nav-label {
@@ -1123,14 +1186,14 @@ button.ui-row:disabled {
   letter-spacing: 0;
 }
 .ui-tab[data-active] {
-  background: var(--color-tint);
   color: var(--color-ink);
 }
 .ui-tab[data-active] .ui-nav-label {
   font-weight: 600;
 }
 .ui-tab[data-pressed] {
-  transform: scale(0.94);
+  transform: scale(0.92);
+  transition-duration: 0.1s;
 }
 .ui-fab {
   flex: none;
@@ -1142,10 +1205,11 @@ button.ui-row:disabled {
   background: var(--color-fab);
   color: var(--color-fab-fg);
   box-shadow: var(--shadow-fab);
-  transition: transform 0.35s var(--ease-spring);
+  transition: transform var(--spring-bouncy-ms) var(--spring-bouncy);
 }
 .ui-fab[data-pressed] {
-  transform: scale(0.92);
+  transform: scale(0.9);
+  transition-duration: 0.1s;
 }
 .ui-sidebar {
   display: none;
@@ -1319,6 +1383,9 @@ kbd {
 .ui-table tbody tr:focus-visible {
   outline-offset: -3px;
 }
+.ui-table tbody tr[data-pressed] {
+  background: var(--color-press);
+}
 .ui-table tbody tr[data-selected] {
   background: var(--color-tint);
 }
@@ -1345,10 +1412,14 @@ kbd {
 .ui-roll-inner {
   display: inline-flex;
 }
+.ui-roll {
+  font-variant-numeric: normal;
+}
 .ui-roll-static {
   white-space: pre;
 }
 .ui-roll-digit {
+  position: relative;
   display: inline-block;
   height: 1lh;
   overflow: hidden;
@@ -1356,14 +1427,20 @@ kbd {
   padding-inline: 0.04em;
   margin-inline: -0.04em;
 }
+.ui-roll-size {
+  visibility: hidden;
+}
 .ui-roll-strip {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
   flex-direction: column;
   transform: translateY(calc(var(--d) * -1lh));
   transition: transform var(--spring-smooth-ms) var(--spring-smooth);
 }
 .ui-roll-strip > span {
-  display: block;
+  display: flex;
+  justify-content: center;
   height: 1lh;
 }
 
@@ -1531,6 +1608,25 @@ kbd {
   }
 }
 
+/* ---------------------------------------------------------------- Everything else that can be tapped */
+
+.ui-plain,
+.ui-side-add {
+  transition:
+    transform var(--spring-bouncy-ms) var(--spring-bouncy),
+    opacity var(--fade-standard);
+}
+.ui-plain:not(.capsule, .month)[data-pressed],
+.ui-side-add[data-pressed] {
+  transform: scale(0.97);
+  opacity: 0.7;
+  transition-duration: 0.1s;
+}
+.ui-side-item[data-pressed],
+.ui-th-btn[data-pressed] {
+  opacity: 0.7;
+}
+
 /* ---------------------------------------------------------------- Reduce Motion */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1539,9 +1635,14 @@ kbd {
   *::after {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
   .ui-btn[data-pressed],
+  .ui-chip[data-pressed],
+  .ui-plain[data-pressed],
+  .capsule[data-pressed] > i,
+  .ui-side-add[data-pressed],
   .ui-tab[data-pressed],
   .ui-fab[data-pressed],
   .ui-icon-btn[data-pressed] .ui-icon-btn-glyph,

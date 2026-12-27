@@ -4,7 +4,7 @@ import type { VehicleScope } from './shared';
 
 export type Tab = 'home' | 'log' | 'reports' | 'more';
 /** Pushed screens. `reminders` can be opened from any tab (header bell); the rest live under More. */
-export type Sub = 'reminders' | 'vehicles' | 'backup' | 'storage' | 'account';
+export type Sub = 'reminders' | 'vehicles' | 'units' | 'backup' | 'storage' | 'account';
 export interface Route {
   tab: Tab;
   /** A pushed screen on top of the tab. */

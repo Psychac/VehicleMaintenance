@@ -1,5 +1,11 @@
 # Vehicle Log: verification
 
+## Movement and units, 27 Dec 2026
+
+`FEEL=1 node scripts/verify-ui.mjs` checks touch feedback, the push and back swipe (including the screen underneath and its scroll position), pulling a sheet down by its content, and that figures typed in miles and gallons are stored as km and litres. The other commands below were run again on the same build.
+
+Not checked: how any of it feels on a real phone, and iOS Safari.
+
 ## Dusk redesign, 27 Dec 2026
 
 Run against the production build (`npx vite build`, then `npx vite preview --port 5198`). Up to four can run at the same time.

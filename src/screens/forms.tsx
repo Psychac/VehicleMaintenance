@@ -65,6 +65,7 @@ export function SheetForm({
   onSave,
   onEdit,
   hidden,
+  from,
   what,
   children,
 }: {
@@ -75,6 +76,8 @@ export function SheetForm({
   /** Called with the current values on every change. */
   onEdit?: (f: FormData) => void;
   hidden?: boolean;
+  /** Side the fields come in from when switching between two forms. */
+  from?: 'left' | 'right';
   /** "save the fill-up": finishes the sentence "Couldn't …". */
   what: string;
   children: ReactNode;
@@ -89,7 +92,7 @@ export function SheetForm({
         onEdit?.(new FormData(e.currentTarget));
       }}
     >
-      <SheetBody>
+      <SheetBody hidden={hidden} from={from}>
         {children}
         {form.failure && (
           <Banner tone="error">

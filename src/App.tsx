@@ -1,10 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { IconAlert, IconBell, IconCar, IconChart, IconChevronDown, IconChevronLeft, IconHome, IconList, IconMore } from './components/icons';
 import { fuelEfficiency } from './lib/calc';
 import { applyPendingCopy, initDb, isLocalMode, listAll, storageStatus, supabase } from './lib/db';
 import { loadSnapshot, saveSnapshot } from './lib/snapshot';
 import type { AllData } from './lib/types';
+import { currencySign } from './lib/format';
+import { distanceUnit, economyUnit, useUnits } from './lib/units';
 import { EntryForm } from './screens/EntryForm';
 import Home from './screens/Home';
 import Log from './screens/Log';
@@ -38,7 +40,7 @@ import {
   useShortcuts,
   type DetailProps,
 } from './ui';
-import { rememberLeaveScroll } from './ui/leaveScroll';
+import { beginRouteChange, getEnterScroll, savedScroll } from './ui/leaveScroll';
 
 // Rarely used screens load on demand (and are prefetched when the browser is idle, below), so the
 // first screen's bundle stays small.
@@ -51,7 +53,7 @@ const VEHICLE_KEY = 'vehicle-log:selected';
 const TAB_KEY = 'vehicle-log:tab';
 const LOG_KEY = 'vehicle-log:log-kind';
 const TABS: Tab[] = ['home', 'log', 'reports', 'more'];
-const MORE_SUBS: Sub[] = ['vehicles', 'backup', 'storage', 'account'];
+const MORE_SUBS: Sub[] = ['vehicles', 'units', 'backup', 'storage', 'account'];
 
 function remembered(key: string): string | null {
   try {
@@ -140,7 +142,18 @@ function Root() {
   const [notice, setNotice] = useState<string | null>(null);
   const [nav, setNav] = useState<{ route: Route; kind: TransitionKind }>(() => ({ route: parseRoute(), kind: 'tab' }));
   const route = nav.route;
-  const go = useCallback((next: Route) => setNav((prev) => ({ route: next, kind: kindOf(prev.route, next) })), []);
+  const routeRef = useRef(route);
+  const go = useCallback((next: Route, animated = true) => {
+    const from = routeRef.current;
+    const kind = kindOf(from, next);
+    beginRouteChange(hashOf(from), hashOf(next), kind === 'back');
+    routeRef.current = next;
+    setNav({ route: next, kind: animated ? kind : 'none' });
+  }, []);
+  // After the new screen is on the page, before it is painted: to the top, or back to where you were.
+  useLayoutEffect(() => {
+    window.scrollTo(0, getEnterScroll()); // in braces: newer browsers return a promise, which is not a cleanup
+  }, [nav]);
   const [vehicleId, setVehicleId] = useState<string | null>(remembered(VEHICLE_KEY));
   const [task, setTask] = useState<Task | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -150,6 +163,7 @@ function Root() {
   const desktop = useIsDesktop();
   const inspector = useHasInspector();
   const online = useOnline();
+  useUnits(); // a change repaints every figure
 
   // Open storage before anything reads from it (started early from main.tsx; this just awaits it).
   const [dbReady, setDbReady] = useState(false);
@@ -221,11 +235,8 @@ function Root() {
     // old scroll position mid-transition, so the screen animating out jumps. Take over: same as navigate().
     const previous = window.history.scrollRestoration;
     window.history.scrollRestoration = 'manual';
-    const onPop = () => {
-      rememberLeaveScroll();
-      go(parseRoute());
-      window.scrollTo({ top: 0 });
-    };
+    // Some browsers slide the page themselves on an edge swipe; animating it again would show it twice.
+    const onPop = (e: PopStateEvent & { hasUAVisualTransition?: boolean }) => go(parseRoute(), !e.hasUAVisualTransition);
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
@@ -238,9 +249,7 @@ function Root() {
     if (r.sub && !(wide && r.sub !== 'reminders')) window.history.pushState({ pushed: true }, '', hashOf(r));
     else window.history.replaceState(null, '', hashOf(r));
     remember(TAB_KEY, r.tab);
-    rememberLeaveScroll();
     go(r);
-    window.scrollTo({ top: 0 });
   }, [go, wide]);
 
   const back = useCallback(() => {
@@ -255,7 +264,8 @@ function Root() {
     setVehicleId(id);
     setSelected(null);
     remember(VEHICLE_KEY, id);
-  }, []);
+    go(routeRef.current); // the other vehicle's screen comes in like a tab
+  }, [go]);
 
   const scope = useMemo<VehicleScope | null>(
     () =>
@@ -410,16 +420,16 @@ function Root() {
     </div>
   );
 
-  let screen;
-  if (route.tab === 'more' && route.sub !== 'reminders') screen = <More data={data} sub={route.sub} />;
-  else if (loading) screen = <Loading />;
-  else if (!scope && error) screen = <Failed onRetry={reload} />;
-  else if (!scope) screen = <Welcome archived={data.vehicles.length > 0} />;
-  else if (route.sub === 'reminders') screen = <Reminders scope={scope} />;
-  // Remounted per vehicle: filters and the picked month belong to the vehicle in view.
-  else if (route.tab === 'log') screen = <Log key={scope.vehicle.id} scope={scope} />;
-  else if (route.tab === 'reports') screen = <Reports key={scope.vehicle.id} scope={scope} />;
-  else screen = <Home key={scope.vehicle.id} scope={scope} />;
+  const screenFor = (route: Route) => {
+    if (route.tab === 'more' && route.sub !== 'reminders') return <More data={data} sub={route.sub} />;
+    if (loading) return <Loading />;
+    if (!scope && error) return <Failed onRetry={reload} />;
+    if (!scope) return <Welcome archived={data.vehicles.length > 0} />;
+    if (route.sub === 'reminders') return <Reminders scope={scope} />;
+    if (route.tab === 'log') return <Log scope={scope} />;
+    if (route.tab === 'reports') return <Reports scope={scope} />;
+    return <Home scope={scope} />;
+  };
 
   // Beside its menu, a page of More is part of the same screen.
   const pushed = !!route.sub && !(wide && route.sub !== 'reminders');
@@ -464,8 +474,15 @@ function Root() {
           }
         />
         <main className="main">
-          <ScreenTransition routeKey={`${route.tab}/${pushed ? route.sub : ''}`} kind={nav.kind} pushed={pushed} onBack={back}>
-            <Suspense fallback={null}>{screen}</Suspense>
+          {/* Keyed per vehicle too: filters and the picked month belong to the vehicle in view. */}
+          <ScreenTransition
+            routeKey={`${route.tab}/${pushed ? route.sub : ''}/${route.tab === 'more' ? '' : (scope?.vehicle.id ?? '')}`}
+            kind={nav.kind}
+            pushed={pushed}
+            under={() => ({ screen: <Suspense fallback={null}>{screenFor({ tab: route.tab })}</Suspense>, scroll: savedScroll(hashOf({ tab: route.tab })) })}
+            onBack={back}
+          >
+            <Suspense fallback={null}>{screenFor(route)}</Suspense>
           </ScreenTransition>
         </main>
         <PullToRefresh onRefresh={reload} />
@@ -578,6 +595,9 @@ function Welcome({ archived }: { archived: boolean }) {
         message={archived ? 'Your vehicles are archived. Add one, or bring one back in More.' : 'Then log fuel, services and reminders.'}
         action={{ label: 'Add vehicle', onPress: () => open({ view: 'vehicle' }) }}
       />
+      <Button variant="tertiary" fullWidth onClick={() => navigate({ tab: 'more', sub: 'units' })}>
+        Units: {distanceUnit()}, {economyUnit()}, {currencySign()}
+      </Button>
       {archived && (
         <Button variant="tertiary" fullWidth onClick={() => navigate({ tab: 'more', sub: 'vehicles' })}>
           Show archived vehicles

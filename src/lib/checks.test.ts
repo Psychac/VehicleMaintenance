@@ -12,7 +12,7 @@ describe('rowProblem', () => {
   });
 
   it('names what is wrong', () => {
-    expect(rowProblem('fuel_logs', { ...fuel, litres: 0 })).toMatch(/litres must/);
+    expect(rowProblem('fuel_logs', { ...fuel, litres: 0 })).toMatch(/amount of fuel must/);
     expect(rowProblem('fuel_logs', { ...fuel, remaining_litres: -1 })).toMatch(/left in the tank/);
     expect(rowProblem('fuel_logs', { ...fuel, date: '2026-02-30' })).toMatch(/date/);
     expect(rowProblem('fuel_logs', { ...fuel, odometer: null })).toMatch(/odometer/);

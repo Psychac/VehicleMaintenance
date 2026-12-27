@@ -3,7 +3,8 @@ import { IconDrop, IconFuel, IconHammer, IconReceipt, IconShield, IconSparkle, I
 import { currentOdometer, reminderProgress, reminderStatus, type FuelRow, type ReminderStatus } from '../lib/calc';
 import { deleteRow, restoreAll, updateRow } from '../lib/db';
 import { dueDate, dueDistance, dueText } from '../lib/due';
-import { fmtDec, fmtKm, fmtMileage, fmtMoney, fmtRate, fmtShortDate, today } from '../lib/format';
+import { fmtCost, fmtKm, fmtMileage, fmtRate, fmtShortDate, fmtVolume, today } from '../lib/format';
+import { perVolume, volumeName } from '../lib/units';
 import type { AllData, FuelLog, Reminder, ServiceLog, TableName, Tables, Vehicle } from '../lib/types';
 import { Button, DetailBody, DetailHead, Ring, Row, SheetBody, SheetHead, useCompletion, useSheet, useToast, type DetailProps, type RingTone, type RowProps, type ToastInput } from '../ui';
 import { useShell } from './shell';
@@ -220,11 +221,11 @@ export function useDetails(leave: () => void = () => {}) {
       items: facts([
         ['Mileage', r.efficiency !== null ? fmtMileage(r.efficiency) : r.full_tank ? 'Starts here' : 'Partial fill'],
         ['Distance', r.distance !== null && r.distance > 0 && fmtKm(r.distance)],
-        ['Fuel', `${fmtDec(Number(r.litres))} L`],
-        ['Cost', fmtMoney(Number(r.total_cost))],
-        ['Per litre', Number(r.litres) > 0 && fmtRate(Number(r.total_cost) / Number(r.litres))],
+        ['Fuel', fmtVolume(Number(r.litres))],
+        ['Cost', fmtCost(Number(r.total_cost))],
+        [`Per ${volumeName()}`, Number(r.litres) > 0 && fmtRate(perVolume(Number(r.total_cost), Number(r.litres)))],
         ['Odometer', fmtKm(Number(r.odometer))],
-        ['Left before filling', r.remaining_litres != null && `${fmtDec(Number(r.remaining_litres))} L`],
+        ['Left before filling', r.remaining_litres != null && fmtVolume(Number(r.remaining_litres))],
       ]),
       actions: buttons(() => shell.open({ view: 'fuel', row: storedFuel(r) }), () => act.deleteFuel(r)),
     }),
@@ -234,7 +235,7 @@ export function useDetails(leave: () => void = () => {}) {
       subtitle: [fmtShortDate(r.date), r.vendor].filter(Boolean).join(' · '),
       note: r.notes,
       items: facts([
-        ['Cost', fmtMoney(Number(r.cost))],
+        ['Cost', fmtCost(Number(r.cost))],
         ['Category', categoryLabel(r.category)],
         ['Odometer', r.odometer != null && fmtKm(Number(r.odometer))],
       ]),

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { insertRow, updateRow } from '../lib/db';
-import { fmtNum, numOrNull, strOrNull, today } from '../lib/format';
+import { fmtNum, fmtOdo, numOrNull, strOrNull, today } from '../lib/format';
+import { distanceUnit, fieldValue, readDistance, showDistance } from '../lib/units';
 import type { Reminder } from '../lib/types';
 import { Button, FieldCard, SheetHead, TextArea, TextField, haptic, useToast } from '../ui';
 import { SheetForm, useEntryForm } from './forms';
@@ -21,10 +22,10 @@ export function ReminderForm({ scope, row }: { scope: VehicleScope; row?: Remind
     const values = {
       vehicle_id: row?.vehicle_id ?? scope.vehicle.id,
       title: title.trim(),
-      interval_km: numOrNull(f.get('interval_km')) || null,
+      interval_km: readDistance(numOrNull(f.get('interval_km')), row?.interval_km) || null,
       interval_months: Math.round(numOrNull(f.get('interval_months')) ?? 0) || null,
       last_done_date: strOrNull(f.get('last_done_date')),
-      last_done_odometer: numOrNull(f.get('last_done_odometer')),
+      last_done_odometer: readDistance(numOrNull(f.get('last_done_odometer')), row?.last_done_odometer),
       notes: strOrNull(f.get('notes')),
     };
     const positive = (v: number | null) => v !== null && v > 0;
@@ -91,12 +92,12 @@ export function ReminderForm({ scope, row }: { scope: VehicleScope; row?: Remind
           <TextField
             big
             label="Distance"
-            unit="km"
+            unit={distanceUnit()}
             name="interval_km"
             inputMode="numeric"
             enterKeyHint="next"
             placeholder={fmtNum(5000)}
-            defaultValue={row?.interval_km ?? ''}
+            defaultValue={fieldValue(row?.interval_km, showDistance)}
             error={form.errors.interval_km}
             onChange={() => form.clearError('interval_km')}
           />
@@ -104,10 +105,10 @@ export function ReminderForm({ scope, row }: { scope: VehicleScope; row?: Remind
         </FieldCard>
         <FieldCard title="Last done">
           <TextField label="Date" name="last_done_date" type="date" max={today()} defaultValue={row?.last_done_date ?? ''} />
-          <TextField label="Odometer" unit="km" name="last_done_odometer" inputMode="decimal" enterKeyHint="done" placeholder={fmtNum(odometerOf(scope))} defaultValue={row?.last_done_odometer ?? ''} />
+          <TextField label="Odometer" unit={distanceUnit()} name="last_done_odometer" inputMode="decimal" enterKeyHint="done" placeholder={fmtOdo(odometerOf(scope))} defaultValue={fieldValue(row?.last_done_odometer, showDistance)} />
         </FieldCard>
         <FieldCard>
-          <TextArea label="Notes" name="notes" rows={1} autoCapitalize="sentences" placeholder="5W-30 synthetic, 3.5 L" defaultValue={row?.notes ?? ''} />
+          <TextArea label="Notes" name="notes" rows={1} autoCapitalize="sentences" placeholder="5W-30 synthetic" defaultValue={row?.notes ?? ''} />
         </FieldCard>
         {row && (
           <Button
@@ -141,14 +142,14 @@ export function DoneForm({ scope, row }: { scope: VehicleScope; row: Reminder })
         what="mark it done"
         onSave={(f) =>
           form.run(async () => {
-            await act.markDone(row, String(f.get('date')) || today(), numOrNull(f.get('odometer')) ?? row.last_done_odometer ?? null);
+            await act.markDone(row, String(f.get('date')) || today(), readDistance(numOrNull(f.get('odometer')), odometerOf(scope)) ?? row.last_done_odometer ?? null);
             close();
           })
         }
       >
         <FieldCard>
           <TextField label="Date done" name="date" type="date" max={today()} defaultValue={today()} />
-          <TextField big label="Odometer" unit="km" name="odometer" inputMode="decimal" enterKeyHint="done" defaultValue={odometerOf(scope)} />
+          <TextField big label="Odometer" unit={distanceUnit()} name="odometer" inputMode="decimal" enterKeyHint="done" defaultValue={fieldValue(odometerOf(scope), showDistance)} />
         </FieldCard>
       </SheetForm>
     </>

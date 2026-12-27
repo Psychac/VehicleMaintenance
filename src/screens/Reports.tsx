@@ -1,9 +1,10 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { averageEfficiency, costsByCategory, fuelEfficiency, monthlyCosts, type FuelRow } from '../lib/calc';
 import { fmtMileage, fmtMoney, fmtMonth, fmtMonthShort, fmtShortDate, today } from '../lib/format';
-import { Button, EmptyState, ListGroup, Row, Screen, Segmented, haptic, useIsWide } from '../ui';
+import { Button, EmptyState, ListGroup, Roll, Row, Screen, Segmented, haptic, useIsWide, useScrub } from '../ui';
 import { IconChart } from '../components/icons';
 import { CategoryIcon, categoryLabel, type VehicleScope } from './shared';
+import { showEconomy } from '../lib/units';
 import { useShell } from './shell';
 
 type Range = '6' | '12' | '24';
@@ -20,6 +21,11 @@ export default function Reports({ scope }: { scope: VehicleScope }) {
   const [month, setMonth] = useState<string | null>(null);
   const [allMonths, setAllMonths] = useState(false);
   const n = Number(range);
+  const scrub = useScrub((i) => {
+    haptic('selection');
+    setMonth(months[i].month);
+  });
+  const months = monthlyCosts({ fuel_logs: fuel, service_logs: service }, today().slice(0, 7), n);
 
   if (!fuel.length && !service.length)
     return (
@@ -28,7 +34,6 @@ export default function Reports({ scope }: { scope: VehicleScope }) {
       </Screen>
     );
 
-  const months = monthlyCosts({ fuel_logs: fuel, service_logs: service }, today().slice(0, 7), n);
   const [first, last] = [months[0].month, months[n - 1].month];
   const within = <T extends { date: string }>(rows: T[]) =>
     rows.filter((r) => {
@@ -53,7 +58,9 @@ export default function Reports({ scope }: { scope: VehicleScope }) {
             <div className="spend" aria-live="polite">
               <h1>
                 {month ? fmtMonth(month) : 'Total spent'}
-                <b>{fmtMoney(total)}</b>
+                <b>
+                  <Roll text={fmtMoney(total)} />
+                </b>
               </h1>
               <span>{month ? '' : `${fmtMoney(total / n)} a month`}</span>
             </div>
@@ -73,13 +80,14 @@ export default function Reports({ scope }: { scope: VehicleScope }) {
               ]}
             />
           </div>
-          <div className="months" role="group" aria-label="Spending per month" data-picked={month ? '' : undefined} style={{ ['--bar' as string]: `${BAR[range] * (wide ? 1.5 : 1)}px` }}>
+          <div {...scrub} className="months" role="group" aria-label="Spending per month" data-picked={month ? '' : undefined} style={{ ['--bar' as string]: `${BAR[range] * (wide ? 1.5 : 1)}px` }}>
             {months.map((m, i) => (
               <button
                 key={m.month}
                 type="button"
                 className="ui-plain month"
                 aria-pressed={month === m.month}
+                style={{ ['--at' as string]: Math.round((i * 12) / n) }}
                 aria-label={`${fmtMonth(m.month)}, ${fmtMoney(m.fuel + m.other)}`}
                 onClick={() => {
                   haptic('selection');
@@ -173,10 +181,13 @@ export default function Reports({ scope }: { scope: VehicleScope }) {
 function Trend({ tanks }: { tanks: FuelRow[] }) {
   const [at, setAt] = useState<number | null>(null);
   const last = useRef<number | null>(null);
-  const values = tanks.map((t) => t.efficiency!);
-  const avg = averageEfficiency(tanks)!;
-  const lo = Math.min(...values) - 0.5;
-  const hi = Math.max(...values) + 0.5;
+  const average = averageEfficiency(tanks)!;
+  // Drawn in the units shown, so the line always moves the way its figures do.
+  const values = tanks.map((t) => showEconomy(t.efficiency!));
+  const avg = showEconomy(average);
+  const room = Math.max(0.1, (Math.max(...values) - Math.min(...values)) * 0.12);
+  const lo = Math.min(...values) - room;
+  const hi = Math.max(...values) + room;
   const end = tanks.length - 1;
   const x = (i: number) => (i / end) * 100;
   const y = (v: number) => 100 - ((v - lo) / (hi - lo)) * 100;
@@ -201,7 +212,7 @@ function Trend({ tanks }: { tanks: FuelRow[] }) {
     }
   };
   const label = at === null ? 'Average' : fmtShortDate(tanks[at].date);
-  const value = fmtMileage(at === null ? avg : values[at]);
+  const value = fmtMileage(at === null ? average : tanks[at].efficiency!);
 
   return (
     <div className="trend">

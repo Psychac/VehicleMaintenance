@@ -1,6 +1,5 @@
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { haptic, type HapticKind } from './haptics';
-import { usePress } from './press';
 
 export function Spinner({ label }: { label?: string }) {
   return (
@@ -63,7 +62,6 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const inert = disabled || loading;
-  const press = usePress<HTMLButtonElement>(inert);
   const kind = hapticKind ?? DEFAULT_HAPTIC[variant];
 
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
@@ -75,7 +73,6 @@ export function Button({
   return (
     <button
       {...rest}
-      {...press}
       type={type}
       className="ui-btn"
       data-variant={variant}
@@ -111,11 +108,9 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
 
 /** Round button, at least 44 × 44. Press: icon scales to 0.88 and dims to 60%. */
 export function IconButton({ label, icon, tone = 'quiet', haptic: hapticKind = false, disabled, onClick, type = 'button', ...rest }: IconButtonProps) {
-  const press = usePress<HTMLButtonElement>(disabled);
   return (
     <button
       {...rest}
-      {...press}
       type={type}
       className="ui-icon-btn"
       data-tone={tone}

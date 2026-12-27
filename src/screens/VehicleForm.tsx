@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IconCar, IconCheck } from '../components/icons';
 import { deleteRow, insertRow, updateRow } from '../lib/db';
 import { numOrNull, strOrNull } from '../lib/format';
+import { distanceUnit, fieldValue, readDistance, showDistance } from '../lib/units';
 import type { Vehicle } from '../lib/types';
 import { Banner, Button, ChoiceField, FieldCard, ListGroup, Row, SheetBody, SheetHead, TextField, Toggle, haptic, useToast } from '../ui';
 import { SheetForm, useEntryForm } from './forms';
@@ -34,7 +35,7 @@ export function VehicleForm({
   const [confirming, setConfirming] = useState(false);
 
   const save = async (f: FormData) => {
-    const start = numOrNull(f.get('start_odometer'));
+    const start = readDistance(numOrNull(f.get('start_odometer')), row?.start_odometer);
     const year = numOrNull(f.get('year'));
     const typedYear = strOrNull(f.get('year'));
     if (
@@ -91,12 +92,12 @@ export function VehicleForm({
           <TextField
             big
             label="Odometer"
-            unit="km"
+            unit={distanceUnit()}
             name="start_odometer"
             inputMode="decimal"
             enterKeyHint="done"
             placeholder="0"
-            defaultValue={row?.start_odometer ?? ''}
+            defaultValue={fieldValue(row?.start_odometer, showDistance)}
             error={form.errors.start_odometer}
             onChange={() => form.clearError('start_odometer')}
           />

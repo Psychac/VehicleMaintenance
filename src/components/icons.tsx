@@ -47,6 +47,12 @@ export const IconMore = icon(
     <circle cx="5" cy="12" r="1" />
   </>
 );
+export const IconGauge = icon(
+  <>
+    <path d="m12 14 4-4" />
+    <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+  </>
+);
 export const IconBell = icon(
   <>
     <path d="M10.268 21a2 2 0 0 0 3.464 0" />

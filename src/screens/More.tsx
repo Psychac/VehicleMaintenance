@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { IconCar, IconDatabase, IconDownload, IconFile, IconSheet, IconUpload, IconUser } from '../components/icons';
+import { IconCar, IconDatabase, IconDownload, IconFile, IconGauge, IconSheet, IconUpload, IconUser } from '../components/icons';
+import { prefersReducedMotion } from '../design/tokens';
 import { findProblems, type Problem } from '../lib/checks';
 import { dataToSqliteFile, isLocalMode, restoreAll, sqliteFileToData, storageStatus, supabase } from '../lib/db';
 import { fmtNum, fmtShortDate, today } from '../lib/format';
 import { loadTheme, saveTheme, type Theme } from '../lib/theme';
 import type { AllData, BackupFile } from '../lib/types';
+import { distanceUnit, economyUnit, showDistance, showVolume, volumeUnit } from '../lib/units';
 import { Banner, Button, GroupHeader, HeroTitle, ListGroup, Row, Screen, Segmented, Sheet, useIsWide, useToast } from '../ui';
 import StorageSettings from './StorageSettings';
 import { SheetDetail, round, vehicleLine } from './shared';
+import Units from './Units';
 import { useShell, type Sub } from './shell';
 
 type Section = Exclude<Sub, 'reminders'>;
-const TITLE: Record<Section, string> = { vehicles: 'Vehicles', backup: 'Backup and restore', storage: 'Storage', account: 'Account' };
+const TITLE: Record<Section, string> = { vehicles: 'Vehicles', units: 'Units', backup: 'Backup and restore', storage: 'Storage', account: 'Account' };
 
 /** Everything that isn't daily use. A menu that opens pages on phones; menu and page side by side when there is room. */
 export default function More({ data, sub }: { data: AllData; sub?: Section }) {
@@ -20,6 +23,7 @@ export default function More({ data, sub }: { data: AllData; sub?: Section }) {
   const current: Section = sub === 'account' && isLocalMode ? 'vehicles' : (sub ?? 'vehicles');
   const page = {
     vehicles: <Vehicles data={data} titled={wide} />,
+    units: <Units />,
     backup: <Backup data={data} />,
     storage: <Storage data={data} />,
     account: <Account />,
@@ -47,8 +51,9 @@ function Menu({ vehicles, current }: { vehicles: number; current?: Section }) {
   const link = (sub: Section) => ({ title: TITLE[sub], selected: current === sub, chevron: true, onPress: () => navigate({ tab: 'more', sub }) });
   return (
     <div className="stack">
-      <ListGroup label="Vehicles">
+      <ListGroup label="General">
         <Row icon={<IconCar />} value={vehicles} {...link('vehicles')} />
+        <Row icon={<IconGauge />} value={`${distanceUnit()}, ${economyUnit()}`} {...link('units')} />
       </ListGroup>
       <ListGroup title="Data">
         <Row icon={<IconDownload />} {...link('backup')} />
@@ -62,7 +67,10 @@ function Menu({ vehicles, current }: { vehicles: number; current?: Section }) {
           value={theme}
           onChange={(t) => {
             setTheme(t);
-            saveTheme(t);
+            // The whole page crossfades to the other look where the browser can do that.
+            const page = document as Document & { startViewTransition?: (update: () => void) => unknown };
+            if (page.startViewTransition && !prefersReducedMotion()) page.startViewTransition(() => saveTheme(t));
+            else saveTheme(t);
           }}
           options={[
             { value: 'auto', label: 'Automatic' },
@@ -115,9 +123,12 @@ function Backup({ data }: { data: AllData }) {
 
   const exportCsv = () => {
     const names = new Map(data.vehicles.map((v) => [v.id, v.name]));
-    const lines = [['type', 'vehicle', 'date', 'odometer', 'category', 'description', 'litres', 'cost'].join(',')];
-    for (const f of data.fuel_logs) lines.push(csv(['fuel', names.get(f.vehicle_id), f.date, f.odometer, 'fuel', f.station ?? '', f.litres, f.total_cost]));
-    for (const s of data.service_logs) lines.push(csv(['service', names.get(s.vehicle_id), s.date, s.odometer ?? '', s.category, s.title, '', s.cost]));
+    // In the units you use; the headings say which when they aren't the usual km and litres.
+    const odo = (km: number) => (distanceUnit() === 'km' ? km : showDistance(Number(km)).toFixed(1));
+    const amount = (litres: number) => (volumeUnit() === 'L' ? litres : showVolume(Number(litres)).toFixed(3));
+    const lines = [['type', 'vehicle', 'date', distanceUnit() === 'km' ? 'odometer' : 'odometer (mi)', 'category', 'description', volumeUnit() === 'L' ? 'litres' : 'gallons', 'cost'].join(',')];
+    for (const f of data.fuel_logs) lines.push(csv(['fuel', names.get(f.vehicle_id), f.date, odo(f.odometer), 'fuel', f.station ?? '', amount(f.litres), f.total_cost]));
+    for (const s of data.service_logs) lines.push(csv(['service', names.get(s.vehicle_id), s.date, s.odometer != null ? odo(s.odometer) : '', s.category, s.title, '', s.cost]));
     download(`vehicle-log-${today()}.csv`, lines.join('\n'), 'text/csv');
   };
 

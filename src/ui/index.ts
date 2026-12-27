@@ -21,5 +21,6 @@ export { Sheet, SheetBody, SheetFoot, SheetHead, useSheet, type SheetProps } fro
 export { Skeleton, SkeletonCard, useDelayedFlag } from './Skeleton';
 export { ToastProvider, useToast, type ToastInput } from './Toast';
 export { useMediaQuery } from './useMediaQuery';
-export { usePress } from './press';
+export { installPress } from './press';
+export { useScrub } from './useScrub';
 export { loadMotion, loadMotionWhenIdle } from './motionLoader';

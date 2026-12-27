@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
+import { haptic } from './haptics';
 import { IconPlus } from '../components/icons';
-import { usePress } from './press';
 
 export interface NavItem<T extends string = string> {
   id: T;
@@ -11,17 +11,19 @@ export interface NavItem<T extends string = string> {
 }
 
 function NavButton<T extends string>({ item, active, onSelect, variant }: { item: NavItem<T>; active: boolean; onSelect: () => void; variant: 'tab' | 'side' }) {
-  const press = usePress<HTMLButtonElement>();
   const Icon = item.icon;
   return (
     <button
-      {...press}
       type="button"
       className={variant === 'tab' ? 'ui-tab' : 'ui-side-item'}
       data-active={active || undefined}
       aria-current={active ? 'page' : undefined}
       aria-label={item.badge ? `${item.label}, ${item.badge} overdue` : undefined}
-      onClick={onSelect}
+      onClick={(e) => {
+        // From here on the active icon pops; not on the first paint.
+        e.currentTarget.parentElement?.setAttribute('data-used', '');
+        onSelect();
+      }}
     >
       <Icon size={variant === 'tab' ? 22 : 20} />
       <span className="ui-nav-label">{item.label}</span>
@@ -47,19 +49,23 @@ export function AppNav<T extends string>({
   add: { label: string; onPress: () => void; disabled?: boolean };
   sidebarHeader?: ReactNode;
 }) {
-  const press = usePress<HTMLButtonElement>(add.disabled);
+  const tabs = items.filter((i) => !i.sideOnly);
   return (
     <>
       <div className="ui-dock-fade" aria-hidden="true" />
       <div className="ui-dock">
         <nav className="ui-tabbar" aria-label="Main">
-          {items
-            .filter((i) => !i.sideOnly)
-            .map((item) => (
-              <NavButton key={item.id} item={{ ...item, badge: undefined }} active={item.id === value.tab} onSelect={() => onSelect(item.id)} variant="tab" />
-            ))}
+          {/* One pill that travels to the active tab, like the one in a segmented control. */}
+          <span className="ui-tab-pill" aria-hidden="true" style={{ ['--i' as string]: Math.max(0, tabs.findIndex((t) => t.id === value.tab)) }} />
+          {tabs.map((item) => (
+            <NavButton key={item.id} item={{ ...item, badge: undefined }} active={item.id === value.tab} onSelect={() => onSelect(item.id)} variant="tab" />
+          ))}
         </nav>
-        <button {...press} type="button" className="ui-fab" aria-label={add.label} disabled={add.disabled} onClick={add.onPress}>
+        <button type="button" className="ui-fab" aria-label={add.label} disabled={add.disabled} onClick={() => {
+            haptic('impactLight');
+            add.onPress();
+          }}
+        >
           <IconPlus size={28} />
         </button>
       </div>

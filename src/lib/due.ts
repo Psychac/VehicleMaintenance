@@ -1,5 +1,6 @@
 import type { ReminderStatus } from './calc';
 import { fmtDayMonth, fmtKm, fmtShortDate } from './format';
+import { showDistance } from './units';
 
 const NEAR_DAYS = 30;
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
@@ -7,7 +8,7 @@ const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 /** How far off the distance is: "In 1,200 km", "1,200 km overdue". Null when distance isn't tracked. */
 export function dueDistance(s: ReminderStatus): string | null {
   if (s.remainingKm === null) return null;
-  if (s.remainingKm === 0) return 'Due now';
+  if (Math.round(showDistance(Math.abs(s.remainingKm))) === 0) return 'Due now';
   return s.remainingKm < 0 ? `${fmtKm(-s.remainingKm)} overdue` : `In ${fmtKm(s.remainingKm)}`;
 }
 

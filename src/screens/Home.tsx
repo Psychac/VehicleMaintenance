@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { IconFuel, IconPlus } from '../components/icons';
-import { averageEfficiency, fuelEfficiency } from '../lib/calc';
-import { fmtDayMonth, fmtDec, fmtFixed, fmtMileage, fmtMoney, fmtNum, fmtRate, fmtRelDate, fmtShortDate } from '../lib/format';
-import { Button, EmptyState, ListGroup, Roll, Row, Screen, haptic, useIsWide } from '../ui';
+import { averageEfficiency, fuelEfficiency, type FuelRow } from '../lib/calc';
+import { fmtCost, fmtDayMonth, fmtFixed, fmtMileage, fmtMoney, fmtOdo, fmtRate, fmtRelDate, fmtShortDate, fmtVolume } from '../lib/format';
+import { distanceName, distanceUnit, perDistance, showDistance, showEconomy } from '../lib/units';
+import { Button, EmptyState, ListGroup, Roll, Row, Screen, haptic, useIsWide, useScrub } from '../ui';
 import { CategoryIcon, ReminderRow, categoryLabel, entryRowActions, odometerOf, reminderRows, useEntryActions, type VehicleScope } from './shared';
 import { useShell } from './shell';
 
@@ -19,10 +20,18 @@ export default function Home({ scope }: { scope: VehicleScope }) {
   const driven = odo - (Number(vehicle.start_odometer) || 0);
   const avg = averageEfficiency(rows);
   const tanks = rows.filter((r) => r.efficiency !== null).slice(wide ? -10 : -7);
-  const best = Math.max(...tanks.map((t) => t.efficiency!)) * 1.04;
+  // Bars and the comparison are in the units shown: with L/100 km a taller bar means more fuel.
+  const figure = (t: FuelRow) => showEconomy(t.efficiency!);
+  const best = Math.max(...tanks.map(figure)) * 1.04;
   const [picked, setPicked] = useState<string | null>(null);
   const tank = tanks.find((t) => t.id === picked) ?? tanks[tanks.length - 1];
-  const diff = tank && avg ? tank.efficiency! - avg : 0;
+  const diff = tank && avg ? figure(tank) - showEconomy(avg) : 0;
+
+  const pick = (id: string) => {
+    if (id !== tank?.id) haptic('selection');
+    setPicked(id);
+  };
+  const scrub = useScrub((i) => pick(tanks[i].id));
 
   const upcoming = reminderRows(scope).slice(0, 2);
   const goReminders = () => shell.navigate({ tab: 'home', sub: 'reminders' });
@@ -43,13 +52,13 @@ export default function Home({ scope }: { scope: VehicleScope }) {
           <h1 className="ui-sr-only">{vehicle.name}</h1>
           <div className="hero-home">
             <div>
-              <p className="hero-value" data-long={odo >= 100000 || undefined}>
-                <Roll text={fmtNum(odo)} />
-                <span className="hero-unit">km</span>
+              <p className="hero-value" data-long={showDistance(odo) >= 99999.5 || undefined}>
+                <Roll text={fmtOdo(odo)} />
+                <span className="hero-unit">{distanceUnit()}</span>
               </p>
               {tank ? (
                 <p className="hero-mileage" aria-live="polite">
-                  {fmtMileage(tank.efficiency!)}
+                  <Roll text={fmtMileage(tank.efficiency!)} />
                   <span>{tanks.length > 1 && `${fmtFixed(Math.abs(diff))} ${diff >= 0 ? 'above' : 'below'} average`}</span>
                 </p>
               ) : (
@@ -57,20 +66,18 @@ export default function Home({ scope }: { scope: VehicleScope }) {
               )}
             </div>
             {tanks.length > 0 && (
-              <div className="capsules" role="group" aria-label="Mileage per tank">
-                {tanks.map((t) => (
+              <div {...scrub} className="capsules" role="group" aria-label="Mileage per tank">
+                {tanks.map((t, i) => (
                   <button
                     key={t.id}
                     type="button"
                     className="ui-plain capsule"
                     aria-pressed={t === tank}
                     aria-label={`${fmtShortDate(t.date)}, ${fmtMileage(t.efficiency!)}`}
-                    onClick={() => {
-                      haptic('selection');
-                      setPicked(t.id);
-                    }}
+                    style={{ ['--at' as string]: i }}
+                    onClick={() => pick(t.id)}
                   >
-                    <i style={{ height: Math.round((t.efficiency! / best) * (wide ? 132 : 122)) }} />
+                    <i style={{ height: Math.round((figure(t) / best) * (wide ? 132 : 122)) }} />
                     <span>{fmtDayMonth(t.date)}</span>
                   </button>
                 ))}
@@ -103,8 +110,8 @@ export default function Home({ scope }: { scope: VehicleScope }) {
             </ListGroup>
             <dl className="tiles">
               <div className="tile">
-                <dt>Cost per km</dt>
-                <dd>{driven > 0 && spent > 0 ? <Roll text={fmtRate(spent / driven)} /> : '–'}</dd>
+                <dt>Cost per {distanceName()}</dt>
+                <dd>{driven > 0 && spent > 0 ? <Roll text={fmtRate(perDistance(spent, driven))} /> : '–'}</dd>
               </div>
               <div className="tile">
                 <dt>Total spent</dt>
@@ -130,8 +137,8 @@ export default function Home({ scope }: { scope: VehicleScope }) {
                     key={x.row.id}
                     icon={<IconFuel size={20} />}
                     title="Fuel"
-                    subtitle={`${fmtRelDate(x.row.date)} · ${fmtDec(Number(x.row.litres))} L`}
-                    value={fmtMoney(Number(x.row.total_cost))}
+                    subtitle={`${fmtRelDate(x.row.date)} · ${fmtVolume(Number(x.row.litres))}`}
+                    value={fmtCost(Number(x.row.total_cost))}
                     onPress={() => shell.show('fuel', x.row.id)}
                     {...entryRowActions(() => shell.open({ view: 'fuel', row: x.row }), () => act.deleteFuel(x.row))}
                   />
@@ -141,7 +148,7 @@ export default function Home({ scope }: { scope: VehicleScope }) {
                     icon={<CategoryIcon category={x.row.category} />}
                     title={x.row.title}
                     subtitle={`${fmtRelDate(x.row.date)} · ${categoryLabel(x.row.category)}`}
-                    value={fmtMoney(Number(x.row.cost))}
+                    value={fmtCost(Number(x.row.cost))}
                     onPress={() => shell.show('service', x.row.id)}
                     {...entryRowActions(() => shell.open({ view: 'service', row: x.row }), () => act.deleteService(x.row))}
                   />

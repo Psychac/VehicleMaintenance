@@ -154,7 +154,7 @@ async function audit(s, name) {
 
 const SCREENS = [
   ['home', '#home'], ['log/fuel', '#log'], ['log/service', '#log', 'Service'], ['reminders', '#home/reminders'],
-  ['more', '#more'], ['reports', '#reports'], ['vehicles', '#more/vehicles'], ['backup', '#more/backup'], ['storage', '#more/storage'],
+  ['more', '#more'], ['reports', '#reports'], ['vehicles', '#more/vehicles'], ['units', '#more/units'], ['backup', '#more/backup'], ['storage', '#more/storage'],
 ];
 
 async function go(s, hash, then) {
@@ -511,6 +511,90 @@ async function widthProbe() {
   }
   process.exit(0);
 }
+/* ------------------------------------------------------------ movement and units (FEEL=1) */
+async function feelTest() {
+  const s = await launch({ width: 390 });
+  let failed = 0;
+  const check = (name, ok, extra = '') => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== '' ? '  ' + extra : '')); };
+  const touch = (type, x, y) => s.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const move = async (x0, y0, x1, y1, steps = 12) => { for (let i = 1; i <= steps; i++) { await touch('touchMove', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await sleep(16); } };
+  const shot = async (name) => { if (!process.env.SHOTS) return; fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(path.join(process.env.SHOTS, name + '.png'), Buffer.from((await s.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  const bell = `[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').startsWith('Reminders')&&b.getBoundingClientRect().width>0)`;
+  const layers = async () => JSON.parse(await s.ev(`JSON.stringify([...document.querySelectorAll('.main > .ui-screen-layer')].map(e=>({x:Math.round(e.getBoundingClientRect().x),y:Math.round(e.getBoundingClientRect().y),pushed:e.hasAttribute('data-pushed'),under:e.classList.contains('ui-under')})))`));
+  const field = (name) => s.ev(`document.querySelector('[role=dialog] [name=${name}]').value`);
+  const type = (name, v) => s.ev(`(()=>{const e=document.querySelector('[role=dialog] form:not([hidden]) [name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(v)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  const setUnits = async (preset) => { await go(s, '#more/units'); await clickText(s.ev, preset); await sleep(500); };
+  try {
+    await seed(s);
+    await go(s, '#home');
+
+    // Press feedback on something that never had it, released again after a quick tap
+    const sw = JSON.parse(await s.ev(`(()=>{const r=document.querySelector('.capsule').getBoundingClientRect();return JSON.stringify({x:r.x+r.width/2,y:r.bottom-30})})()`));
+    await touch('touchStart', sw.x, sw.y);
+    check('a chart bar answers the touch at once', await s.ev(`document.querySelector('.capsule').hasAttribute('data-pressed')`));
+    // Slide along the bars
+    await move(sw.x, sw.y, 330, sw.y); const on = await s.ev(`[...document.querySelectorAll('.capsule')].findIndex(c=>c.getAttribute('aria-pressed')==='true')`);
+    await touch('touchEnd'); await sleep(300);
+    check('sliding along the bars picks them', on >= 5, 'bar ' + on);
+    check('nothing stays pressed', await s.ev(`!document.querySelector('[data-pressed]')`));
+
+    // Push: slides over; the page underneath moves aside
+    await s.ev(`window.scrollTo(0, 120)`); await sleep(100);
+    await s.ev(`${bell}.click()`); await sleep(110);
+    let l = await layers(); await shot('push');
+    check('push slides the new screen over the old one', l.length === 2 && l.some((a) => a.pushed && a.x > 0) && l.some((a) => !a.pushed && a.x < 0 && Math.abs(a.y + 120) <= 1), JSON.stringify(l));
+    await sleep(900); l = await layers();
+    check('push ends with one screen, at the top', l.length === 1 && l[0].x === 0 && l[0].y === 0, JSON.stringify(l));
+
+    // Edge swipe: previous screen underneath; cancel, then commit
+    await touch('touchStart', 6, 400); await move(6, 400, 150, 400);
+    l = await layers(); await shot('swipe-back');
+    const under = l.find((a) => a.under);
+    check('edge swipe uncovers the previous screen', !!under && under.x < 0 && Math.abs(under.y + 120) <= 1 && l.some((a) => a.pushed && a.x > 60), JSON.stringify(l));
+    await sleep(200); await touch('touchEnd'); await sleep(800); l = await layers();
+    check('a short swipe springs back', l.length === 1 && l[0].x === 0 && (await s.ev('location.hash')) === '#home/reminders', JSON.stringify(l));
+    await touch('touchStart', 6, 400); await move(6, 400, 320, 400); await touch('touchEnd'); await sleep(1000); l = await layers();
+    check('a full swipe goes back to where you were', l.length === 1 && l[0].x === 0 && (await s.ev('location.hash')) === '#home' && Math.abs((await s.ev('scrollY')) - 120) <= 1, JSON.stringify(l) + ' scroll ' + (await s.ev('scrollY')));
+
+    // Sheet: grows smoothly, pulls down from its content
+    await openAdd(s.ev); await sleep(900);
+    const top = () => s.ev(`Math.round(document.querySelector('.ui-sheet').getBoundingClientRect().top)`);
+    const frames = await s.ev(`new Promise((done)=>{const el=document.querySelector('.ui-sheet');const out=[Math.round(el.getBoundingClientRect().top)];[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Service').click();const t0=performance.now();const f=(n)=>setTimeout(()=>{out.push(Math.round(el.getBoundingClientRect().top));n-t0<700?requestAnimationFrame(f):done(out)});requestAnimationFrame(f)})`);
+    const total = Math.abs(frames[frames.length - 1] - frames[0]);
+    const jump = Math.max(...frames.slice(1).map((v, i) => Math.abs(v - frames[i])));
+    check('the sheet travels to a new height', total < 8 || jump < total * 0.6, `${frames[0]} -> ${frames[frames.length - 1]}, largest step ${jump}`);
+    await clickText(s.ev, 'Fill-up', "document.querySelector('[role=dialog]')"); await sleep(700);
+    const t0 = await top();
+    await touch('touchStart', 60, t0 + 130); await move(60, t0 + 130, 60, t0 + 230);
+    const pulled = await top(); await sleep(200); await touch('touchEnd'); await sleep(700);
+    check('pulling the content moves the sheet, and it springs back', pulled > t0 + 60 && (await top()) === t0, `${t0} -> ${pulled} -> ${await top()}`);
+    await touch('touchStart', 60, t0 + 130); await move(60, t0 + 130, 60, t0 + 560, 8); await touch('touchEnd'); await sleep(900);
+    check('pulling further closes it', await s.ev(`!document.querySelector('[role=dialog]')`));
+
+    // Units
+    await setUnits('US'); await shot('units');
+    await go(s, '#home'); await shot('home-us');
+    const seen = await s.ev(`document.querySelector('.hero-value [role=text]').getAttribute('aria-label') + document.querySelector('.hero-unit').textContent + ' ' + document.querySelector('.hero-mileage [role=text]').getAttribute('aria-label')`);
+    check('Home follows the units', /^34,0\d\d ?mi .* mpg$/.test(seen), seen);
+    const stored = () => s.ev(`(()=>{const d=JSON.parse(localStorage.getItem('vehicle-log:snapshot'));const f=(d.data??d).fuel_logs;return JSON.stringify(f.map(r=>[r.id,+r.odometer,+r.litres]).sort())})()`);
+    const before = await stored();
+    await go(s, '#log'); await s.ev(`document.querySelector('button.ui-row').click()`); await sleep(900); await clickText(s.ev, 'Edit'); await sleep(700); await shot('edit-us');
+    const shown = [await field('odometer'), await field('litres')];
+    await clickText(s.ev, 'Save changes'); await sleep(1200);
+    check('saving an untouched entry changes nothing', (await stored()) === before, shown.join(' mi, ') + ' gal');
+    await openAdd(s.ev); await sleep(900); await type('odometer', '35000'); await type('litres', '10'); await type('total_cost', '35'); await clickText(s.ev, 'Save fill-up'); await sleep(1400);
+    const added = JSON.parse(await stored()).find((r) => !before.includes(r[0]));
+    check('miles and gallons are stored as km and litres', added && Math.abs(added[1] - 56327.04) < 0.001 && Math.abs(added[2] - 37.854118) < 0.0001, JSON.stringify(added));
+    await setUnits('Metric'); await go(s, '#home');
+    check('and read back in km', (await s.ev(`document.querySelector('.hero-value [role=text]').getAttribute('aria-label')`)) === '56,327');
+    check('no errors on the page', s.errors.length === 0, s.errors.join(' | ').slice(0, 300));
+  } catch (e) { check('ran to completion', false, String(e.stack || e).slice(0, 400) + ' ' + JSON.stringify(s.errors).slice(0, 300)); }
+  s.close();
+  console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
+  process.exit(failed ? 1 : 0);
+}
+
+if (process.env.FEEL) await feelTest();
 if (process.env.WIDTHPROBE) await widthProbe();
 async function logProbe() {
   const s = await launch({ width: 1100, height: 800 });
@@ -645,9 +729,9 @@ async function formsTest() {
     await go(s, '#log');
     await openAdd(s.ev); await waitFor(s.ev, `!!${form}`);
     await save(); await sleep(300);
-    check('empty fill-up names what is missing', (await errors()) === 'Enter the reading | Enter the litres | Enter the cost', await errors()); await shot('fuel-errors');
+    check('empty fill-up names what is missing', (await errors()) === 'Enter the reading | Enter the amount | Enter the cost', await errors()); await shot('fuel-errors');
     await type('odometer', '55,200'); await type('litres', '26'); await sleep(200);
-    const live = await s.ev(`document.querySelector('.live').innerText.replace(/\\s+/g,' ')`);
+    const live = await s.ev(`[document.querySelector('.live [role=text]')?.getAttribute('aria-label'), document.querySelector('.live div > span').innerText].join(' ').replace(/\\s+/g,' ')`);
     check('mileage appears while typing', /^15\.85 km\/L 840 km since the last full tank/.test(live), live); await shot('fuel-live');
     await s.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(400);
     check('closing with typed values asks first', await said('/Discard changes/')); await shot('discard');

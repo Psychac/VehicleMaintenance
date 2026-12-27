@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { shake } from '../design/tokens';
 import { haptic } from './haptics';
-import { usePress } from './press';
 
 /** Plays the validation shake (3 cycles, 6 pt, 300 ms) with an error haptic. Skipped under Reduce Motion. */
 function useErrorFeedback(error: string | null | undefined) {
@@ -158,14 +157,38 @@ export interface ChoiceOption {
 }
 
 /** Pick one from a short list, all in view. Real radio buttons underneath, so it works with FormData and the keyboard. */
-export function ChoiceField({ label, name, options, defaultValue }: { label: string; name: string; options: ChoiceOption[]; defaultValue: string }) {
+export function ChoiceField({
+  label,
+  name,
+  options,
+  defaultValue,
+  value,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  options: readonly ChoiceOption[];
+  defaultValue?: string;
+  /** With `onChange`: the caller keeps the choice. */
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
   return (
     <fieldset className="ui-choices">
       <legend className="ui-field-label">{label}</legend>
       <div className="ui-chips">
         {options.map((o) => (
           <label key={o.value} className="ui-chip">
-            <input type="radio" name={name} value={o.value} defaultChecked={o.value === defaultValue} onChange={() => haptic('selection')} />
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              {...(value === undefined ? { defaultChecked: o.value === defaultValue } : { checked: o.value === value })}
+              onChange={() => {
+                haptic('selection');
+                onChange?.(o.value);
+              }}
+            />
             {o.label}
           </label>
         ))}
@@ -185,9 +208,8 @@ export interface ToggleProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
  * keyboard. Touch-down stretches the thumb; the change snaps with spring.snappy + selection haptic.
  */
 export function Toggle({ label, description, onChange, disabled, ...input }: ToggleProps) {
-  const press = usePress<HTMLLabelElement>(disabled);
   return (
-    <label {...press} className="ui-toggle" data-disabled={disabled || undefined}>
+    <label className="ui-toggle" data-disabled={disabled || undefined}>
       <span className="ui-toggle-text">
         <span className="ui-toggle-label">{label}</span>
         {description && <span className="ui-toggle-desc">{description}</span>}

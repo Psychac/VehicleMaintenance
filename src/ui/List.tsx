@@ -4,7 +4,6 @@ import { useContextMenu, type MenuAction } from './ContextMenu';
 import { hasFinePointer } from './desktop';
 import { haptic, type HapticKind } from './haptics';
 import { useMotionParts } from './motionLoader';
-import { usePress } from './press';
 
 const LiveContext = createContext(false);
 
@@ -98,21 +97,6 @@ export interface RowProps {
   swipe?: { leading?: SwipeAction; trailing?: SwipeAction };
 }
 
-type Handlers = Record<string, ((e: never) => void) | undefined>;
-
-/** Calls every handler registered for the same event, in order. */
-function merge(...sets: Handlers[]): Record<string, (e: unknown) => void> {
-  const out: Record<string, (e: unknown) => void> = {};
-  for (const set of sets) {
-    for (const [name, fn] of Object.entries(set)) {
-      if (!fn) continue;
-      const prev = out[name];
-      out[name] = prev ? (e) => (prev(e), (fn as (e: unknown) => void)(e)) : (fn as (e: unknown) => void);
-    }
-  }
-  return out;
-}
-
 /**
  * States: default, pressed (highlight on touch-down, fades out over fade.fast), focus-visible ring,
  * hover (pointer devices only), selected (tinted), disabled.
@@ -120,7 +104,6 @@ function merge(...sets: Handlers[]): Record<string, (e: unknown) => void> {
 export function Row({ icon, media, title, subtitle, tone, value, note, trailing, action, onPress, chevron, disabled, selected, haptic: hapticKind = false, menu: menuActions, swipe }: RowProps) {
   const live = useContext(LiveContext);
   const parts = useMotionParts();
-  const press = usePress<HTMLButtonElement>(disabled);
   const ctx = useContextMenu(disabled ? undefined : menuActions);
   const dragged = useRef(false);
   // Swipe is a touch gesture; with a mouse the same actions are in the right-click menu and the detail panel.
@@ -153,11 +136,9 @@ export function Row({ icon, media, title, subtitle, tone, value, note, trailing,
     </>
   );
 
-  const rowHandlers = merge(onPress ? (press as Handlers) : {}, ctx.handlers as Handlers);
-
   const content = onPress ? (
     <button
-      {...(rowHandlers as object)}
+      {...ctx.handlers}
       type="button"
       className="ui-row"
       data-selected={selected || undefined}
@@ -172,7 +153,7 @@ export function Row({ icon, media, title, subtitle, tone, value, note, trailing,
       {body}
     </button>
   ) : (
-    <div {...(rowHandlers as object)} className="ui-row" data-selected={selected || undefined} aria-disabled={disabled || undefined}>
+    <div {...ctx.handlers} className="ui-row" data-selected={selected || undefined} aria-disabled={disabled || undefined}>
       {body}
     </div>
   );

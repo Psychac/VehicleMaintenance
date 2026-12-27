@@ -289,6 +289,8 @@ export const icon = { stroke: 2, sm: 18, md: 20, lg: 24 } as const;
 export const springs = {
   press: { stiffness: 987, damping: 63 },
   snappy: { stiffness: 439, damping: 38 },
+  /** Whole screens: critically damped, so an edge never overshoots and shows what is behind it. */
+  page: { stiffness: 300, damping: 34.7 },
   smooth: { stiffness: 247, damping: 27 },
   gentle: { stiffness: 131, damping: 19 },
   bouncy: { stiffness: 158, damping: 16 },
@@ -336,6 +338,8 @@ export const motionValues = {
   enterOffsetSm: 8,
   enterOffsetMd: 16,
   enterOffsetLg: 24,
+  /** New content in a surface that is already open. */
+  swapMs: 260,
   staggerMs: 25,
   staggerMax: 6,
   /** Skeleton: delay before showing (S8: nothing under ~300 ms) and shimmer loop. */

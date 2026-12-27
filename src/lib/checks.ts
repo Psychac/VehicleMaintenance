@@ -29,9 +29,9 @@ const RULES: Record<TableName, Rule[]> = {
   fuel_logs: [
     { field: 'date', ok: day, message: "The date isn't valid." },
     { field: 'odometer', ok: notNegative, message: "The odometer reading can't be negative." },
-    { field: 'litres', ok: positive, message: 'The litres must be more than zero.' },
+    { field: 'litres', ok: positive, message: 'The amount of fuel must be more than zero.' },
     { field: 'total_cost', ok: notNegative, message: "The cost can't be negative." },
-    { field: 'remaining_litres', ok: optional(notNegative), message: "The litres left in the tank can't be negative." },
+    { field: 'remaining_litres', ok: optional(notNegative), message: "The fuel left in the tank can't be negative." },
   ],
   service_logs: [
     { field: 'date', ok: day, message: "The date isn't valid." },

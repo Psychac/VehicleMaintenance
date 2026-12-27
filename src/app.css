@@ -61,6 +61,36 @@ body,
   --material-bar: var(--material-bar-solid);
   --material-filter: none;
 }
+/* A pushed screen lies over the one it came from; the shadow of its edge only shows while it moves. */
+.ui-screen-layer[data-pushed] {
+  position: relative;
+  z-index: 1;
+}
+.ui-screen-layer[data-leaving] {
+  pointer-events: none;
+}
+.ui-screen-layer[data-pushed][data-busy]::before {
+  content: '';
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 28px;
+  background: linear-gradient(to left, rgb(3 5 12 / 0.28), transparent);
+}
+.ui-under {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+.ui-dim {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgb(3 5 12 / 0.32);
+  pointer-events: none;
+}
+.ui-screen-layer[data-busy] > .ui-dim {
+  display: block;
+}
 /* Tab switch: the old screen is gone at once and only the content of the new one eases in, over its own
    sheet colour, so there is nothing to flash through. */
 @keyframes screen-in {
@@ -69,8 +99,66 @@ body,
     transform: translateY(10px);
   }
 }
-.ui-tab-in .body-in {
-  animation: screen-in 0.45s var(--ease-out);
+.ui-tab-in :is(.body-in, .body-in .columns, .body-in .stack, .body-in .ui-fade) > :not(.columns, .stack, .ui-fade) {
+  animation: screen-in 0.42s var(--ease-out) backwards;
+  animation-delay: calc((var(--base, 0) + var(--at, 0)) * var(--motion-stagger-ms));
+}
+.ui-tab-in .body-in .columns > :nth-child(2) {
+  --base: 2;
+}
+.ui-tab-in .body-in :nth-child(2) {
+  --at: 1;
+}
+.ui-tab-in .body-in :nth-child(3) {
+  --at: 2;
+}
+.ui-tab-in .body-in :nth-child(n + 4) {
+  --at: 3;
+}
+/* The header is the same navy everywhere, so only its words and figures change over. */
+.ui-tab-in .hero > :not(.topbar, .back) {
+  animation: ui-fade-in 0.3s var(--ease-fade);
+}
+/* Charts draw themselves once, when their screen comes in. */
+@keyframes grow-up {
+  from {
+    clip-path: inset(100% 0 0 0 round var(--radius-capsule));
+  }
+  to {
+    clip-path: inset(0 0 0 0 round var(--radius-capsule));
+  }
+}
+@keyframes grow-right {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes line-draw {
+  from {
+    clip-path: inset(-12px 100% -12px -12px);
+  }
+  to {
+    clip-path: inset(-12px);
+  }
+}
+.ui-tab-in :is(.capsule > i, .month) {
+  animation: grow-up 0.55s var(--ease-out) backwards;
+  animation-delay: calc(var(--at, 0) * var(--motion-stagger-ms));
+}
+.ui-tab-in .share > i {
+  transform-origin: left;
+  animation: grow-right 0.6s var(--ease-out) backwards;
+}
+.ui-tab-in .ui-ring-fill {
+  animation: ring-draw 0.8s var(--ease-out) backwards;
+}
+.trend-plot svg {
+  animation: line-draw 0.8s var(--ease-out);
 }
 
 .screen {
@@ -202,7 +290,7 @@ body,
   font: var(--type-title2);
   letter-spacing: var(--tracking-title2);
 }
-.hero-mileage > span {
+.hero-mileage > span:not(.ui-roll) {
   font: var(--type-subhead);
   letter-spacing: var(--tracking-subhead);
   color: var(--color-on-hero-muted);
@@ -225,6 +313,17 @@ body,
   gap: 8px;
   color: var(--color-on-hero-muted);
 }
+.capsules,
+.months {
+  /* Sideways slides along the bars; vertical movement still scrolls the page. */
+  touch-action: pan-y;
+}
+.capsule[data-pressed] > i {
+  transform: scale(0.94);
+}
+.month[data-pressed] {
+  opacity: 0.7;
+}
 .capsule > i {
   flex: none;
   width: 100%;
@@ -232,6 +331,7 @@ body,
   background: var(--color-hero-fill);
   transition:
     height 0.7s var(--ease-spring),
+    transform var(--spring-bouncy-ms) var(--spring-bouncy),
     background-color 0.3s;
 }
 .capsule > span,
@@ -472,7 +572,7 @@ body,
   font: var(--type-title2);
   letter-spacing: var(--tracking-title2);
 }
-.live span {
+.live div > span {
   font: var(--type-subhead);
   letter-spacing: var(--tracking-subhead);
   color: var(--color-on-hero-muted);
@@ -491,6 +591,11 @@ body,
   border-radius: inherit;
   background: var(--color-accent);
   transition: width 0.5s var(--ease-out);
+}
+
+.seg-line {
+  display: flex;
+  margin: 6px 0;
 }
 
 /* ---------------------------------------------------------------- Welcome, sign in, start-up */
@@ -538,7 +643,7 @@ body,
     gap: 56px;
     align-items: end;
   }
-  .hero-mileage > span {
+  .hero-mileage > span:not(.ui-roll) {
     flex-basis: 100%;
     margin-top: 2px;
   }
