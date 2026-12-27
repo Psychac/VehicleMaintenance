@@ -30,7 +30,7 @@ const variants: Variants = {
   // The page scrolls to the top on every navigation; `y` keeps the leaving screen where it was on
   // screen (set instantly) instead of letting it jump up while it animates out.
   // Tab switches remove the old screen at once: two whole pages cross-fading on top of each other
-  // read as a glitch, so the new one simply fades in.
+  // read as a glitch, so the new one is there at once and only its content eases in (CSS).
   // The leaving screen stays fully opaque (0.999, invisible difference) until it is removed, and the
   // entering one fades in over it. Fading both at once dips below full brightness and flashes the
   // page background through.

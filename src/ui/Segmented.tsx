@@ -16,11 +16,14 @@ export function Segmented<T extends string>({
   value,
   onChange,
   label,
+  tone = 'page',
 }: {
   options: readonly SegmentOption<T>[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  /** `hero` sits on the navy header. */
+  tone?: 'page' | 'hero';
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -41,7 +44,7 @@ export function Segmented<T extends string>({
   };
 
   return (
-    <div className="ui-seg" role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: Math.max(0, options.findIndex((o) => o.value === value)) }}>
+    <div className="ui-seg" data-tone={tone} role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: Math.max(0, options.findIndex((o) => o.value === value)) }}>
       {/* One pill, moved by a CSS transform transition only: it can only animate when the index changes, never on mount. */}
       <span className="ui-seg-pill" aria-hidden="true" />
       {options.map((o, i) => (

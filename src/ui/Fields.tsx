@@ -7,7 +7,6 @@ import {
   type FocusEvent,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
 import { shake } from '../design/tokens';
@@ -39,30 +38,48 @@ interface FieldShellProps {
   label: string;
   hint?: string;
   error?: string | null;
+  /** Shown after the control: km, L, ₹. */
+  unit?: string;
+  /** Label above a full-width control, for longer text. */
+  stack?: boolean;
   children: (a: { id: string; describedBy?: string; invalid: boolean }) => ReactNode;
   /** Ref target for the shake. */
   shakeRef: React.MutableRefObject<HTMLElement | null>;
 }
 
-/** Label above the control (never a vanishing placeholder), error below with a smooth push (S7). */
-function FieldShell({ label, hint, error, children, shakeRef }: FieldShellProps) {
+/** One line of a `FieldCard`: label (never a vanishing placeholder) with its hint or error under it, then the control. */
+function FieldShell({ label, hint, error, unit, stack, children, shakeRef }: FieldShellProps) {
   const id = useId();
   const msgId = `${id}-msg`;
   const text = error || hint;
   return (
-    <div className="ui-field">
-      <label className="ui-field-label" htmlFor={id}>
-        {label}
-      </label>
-      <div className="ui-field-control" ref={(el) => void (shakeRef.current = el)}>
-        {children({ id, describedBy: text ? msgId : undefined, invalid: !!error })}
-      </div>
-      <div className="ui-field-msg-wrap" data-open={!!text || undefined}>
+    <div className="ui-field" data-stack={stack || undefined} ref={(el) => void (shakeRef.current = el)}>
+      <div className="ui-field-text">
+        <label className="ui-field-label" htmlFor={id}>
+          {label}
+        </label>
         <p id={msgId} className="ui-field-msg" data-error={!!error || undefined} aria-live="polite">
           {text}
         </p>
       </div>
+      {children({ id, describedBy: text ? msgId : undefined, invalid: !!error })}
+      {unit && (
+        <span className="ui-field-unit" aria-hidden="true">
+          {unit}
+        </span>
+      )}
     </div>
+  );
+}
+
+/** Groups fields on one card, with an optional title above and a note below. */
+export function FieldCard({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+  return (
+    <section className="ui-fields">
+      {title && <h3 className="ui-fields-title">{title}</h3>}
+      <div className="ui-card">{children}</div>
+      {footer && <p className="ui-note">{footer}</p>}
+    </section>
   );
 }
 
@@ -84,19 +101,23 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   hint?: string;
   error?: string | null;
   validate?: Validate;
+  unit?: string;
+  stack?: boolean;
+  /** Large figures for the numbers that matter most. */
+  big?: boolean;
 }
 
-/** Height 48, elevated2 fill, radius sm, no border at rest, 1.5 pt accent ring on focus. */
-export function TextField({ label, hint, error, validate, onBlur, onChange, required, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, validate, unit, stack, big, onBlur, onChange, required, ...input }: TextFieldProps) {
   const v = useBlurValidation(validate, required, label, error);
   const ref = useErrorFeedback(v.error);
   return (
-    <FieldShell label={label} hint={hint} error={v.error} shakeRef={ref}>
+    <FieldShell label={label} hint={hint} error={v.error} unit={unit} stack={stack} shakeRef={ref}>
       {({ id, describedBy, invalid }) => (
         <input
           {...input}
           id={id}
           className="ui-input"
+          data-big={big || undefined}
           required={required}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
@@ -123,7 +144,7 @@ export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaE
 export function TextArea({ label, hint, error, ...input }: TextAreaProps) {
   const ref = useErrorFeedback(error);
   return (
-    <FieldShell label={label} hint={hint} error={error} shakeRef={ref}>
+    <FieldShell label={label} hint={hint} error={error} stack shakeRef={ref}>
       {({ id, describedBy, invalid }) => (
         <textarea {...input} id={id} className="ui-input ui-textarea" aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       )}
@@ -131,33 +152,25 @@ export function TextArea({ label, hint, error, ...input }: TextAreaProps) {
   );
 }
 
-export interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className' | 'id'> {
+export interface ChoiceOption {
+  value: string;
   label: string;
-  hint?: string;
-  error?: string | null;
 }
 
-/** Native `<select>` (the platform picker wins on phones) in the same frame as `TextField`. */
-export function SelectField({ label, hint, error, onChange, children, ...input }: SelectFieldProps) {
-  const ref = useErrorFeedback(error);
+/** Pick one from a short list, all in view. Real radio buttons underneath, so it works with FormData and the keyboard. */
+export function ChoiceField({ label, name, options, defaultValue }: { label: string; name: string; options: ChoiceOption[]; defaultValue: string }) {
   return (
-    <FieldShell label={label} hint={hint} error={error} shakeRef={ref}>
-      {({ id, describedBy, invalid }) => (
-        <select
-          {...input}
-          id={id}
-          className="ui-input ui-select"
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          onChange={(e) => {
-            haptic('selection');
-            onChange?.(e);
-          }}
-        >
-          {children}
-        </select>
-      )}
-    </FieldShell>
+    <fieldset className="ui-choices">
+      <legend className="ui-field-label">{label}</legend>
+      <div className="ui-chips">
+        {options.map((o) => (
+          <label key={o.value} className="ui-chip">
+            <input type="radio" name={name} value={o.value} defaultChecked={o.value === defaultValue} onChange={() => haptic('selection')} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

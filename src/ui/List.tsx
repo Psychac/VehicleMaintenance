@@ -9,8 +9,7 @@ import { usePress } from './press';
 const LiveContext = createContext(false);
 
 /**
- * Inset grouped list (S7): rounded group on the grouped background, hairline separators inset to
- * the text, none after the last row. Use `plain` for feeds. Header/footer sit outside the group.
+ * A titled card of rows. `aside` sits at the end of the title line (a total, "See all").
  *
  * `live` is for lists whose rows come and go (history, reminders): removed rows collapse and fade
  * with spring.smooth, siblings slide into the gap, inserted rows ease in. Rows need stable `key`s,
@@ -18,56 +17,70 @@ const LiveContext = createContext(false);
  * rows simply appear and disappear.
  */
 export function ListGroup({
-  header,
+  title,
+  aside,
   footer,
-  plain = false,
   live = false,
   children,
   label,
 }: {
-  header?: ReactNode;
+  title?: string;
+  aside?: ReactNode;
   footer?: ReactNode;
-  plain?: boolean;
   live?: boolean;
   children: ReactNode;
-  /** Accessible name when there is no visible header. */
+  /** Accessible name when there is no visible title. */
   label?: string;
 }) {
   const parts = useMotionParts();
   const animated = live && parts !== null;
   return (
-    <section className="ui-group" data-plain={plain || undefined}>
-      {header && <h3 className="ui-group-header">{header}</h3>}
+    <section className="ui-group">
+      {title && <GroupHeader title={title} aside={aside} />}
       <LiveContext.Provider value={animated}>
-        <ul className="ui-list" aria-label={typeof header === 'string' ? undefined : label}>
+        <ul className="ui-list" aria-label={title ?? label}>
           {animated && parts ? <parts.LiveBoundary>{children}</parts.LiveBoundary> : children}
         </ul>
       </LiveContext.Provider>
-      {footer && <p className="ui-group-footer">{footer}</p>}
+      {footer && <p className="ui-note">{footer}</p>}
     </section>
+  );
+}
+
+export function GroupHeader({ title, aside }: { title: string; aside?: ReactNode }) {
+  return (
+    <div className="ui-group-header">
+      <h2>{title}</h2>
+      {aside}
+    </div>
   );
 }
 
 export interface SwipeAction {
   label: string;
   icon?: ReactNode;
-  /** positive = accent, destructive = destructive colour. */
+  /** positive = green, destructive = red. */
   tone: 'positive' | 'destructive';
   /** Runs when the swipe commits. The row springs back afterwards unless it has been removed. */
   onCommit: () => void | Promise<void>;
 }
 
 export interface RowProps {
-  /** 32 px icon/avatar box. Only when it is faster to scan than the word. */
-  leading?: ReactNode;
-  /** Headline weight. One line, tail ellipsis. */
+  /** Shown in a round tinted 44 px circle. */
+  icon?: ReactNode;
+  /** Replaces the circle: a reminder ring or a mileage gauge. */
+  media?: ReactNode;
   title: ReactNode;
-  /** Subhead, secondary. Up to two lines. */
   subtitle?: ReactNode;
-  /** Trailing value, secondary. */
+  /** Status colour for the subtitle. */
+  tone?: 'overdue' | 'soon';
+  /** Strong trailing value, with a quiet line under it. */
   value?: ReactNode;
-  /** Replaces `value` (e.g. a badge). */
+  note?: ReactNode;
+  /** Replaces `value`. */
   trailing?: ReactNode;
+  /** A button beside the row's own (e.g. Done). */
+  action?: ReactNode;
   /** Makes the row a button with press highlight. */
   onPress?: () => void;
   /** Show a chevron. Only when the row navigates. */
@@ -83,8 +96,6 @@ export interface RowProps {
    * swipe action must also exist in `menu` or the row's detail, as a visible alternative.
    */
   swipe?: { leading?: SwipeAction; trailing?: SwipeAction };
-  /** Thin line under the subtitle: how much of an interval is used (0-1). Colour follows the tone. */
-  progress?: { value: number; tone: 'ok' | 'soon' | 'overdue' };
 }
 
 type Handlers = Record<string, ((e: never) => void) | undefined>;
@@ -104,10 +115,9 @@ function merge(...sets: Handlers[]): Record<string, (e: unknown) => void> {
 
 /**
  * States: default, pressed (highlight on touch-down, fades out over fade.fast), focus-visible ring,
- * hover (pointer devices only), selected (accent label), disabled.
- * Title + subtitle + value is the most a row may carry (3 text styles).
+ * hover (pointer devices only), selected (tinted), disabled.
  */
-export function Row({ leading, title, subtitle, value, trailing, onPress, chevron, disabled, selected, haptic: hapticKind = false, menu: menuActions, swipe, progress }: RowProps) {
+export function Row({ icon, media, title, subtitle, tone, value, note, trailing, action, onPress, chevron, disabled, selected, haptic: hapticKind = false, menu: menuActions, swipe }: RowProps) {
   const live = useContext(LiveContext);
   const parts = useMotionParts();
   const press = usePress<HTMLButtonElement>(disabled);
@@ -116,26 +126,28 @@ export function Row({ leading, title, subtitle, value, trailing, onPress, chevro
   // Swipe is a touch gesture; with a mouse the same actions are in the right-click menu and the detail panel.
   const canSwipe = !disabled && !!(swipe?.leading || swipe?.trailing) && !hasFinePointer();
 
+  const lead = media ?? (icon && <span className="ui-row-icon">{icon}</span>);
   const body = (
     <>
-      {leading && <span className="ui-row-leading">{leading}</span>}
+      {lead}
       <span className="ui-row-text">
         <span className="ui-row-title">{title}</span>
-        {subtitle && <span className="ui-row-subtitle">{subtitle}</span>}
+        {subtitle && (
+          <span className="ui-row-subtitle" data-tone={tone}>
+            {subtitle}
+          </span>
+        )}
       </span>
-      {trailing ? (
-        <span className="ui-row-trailing">{trailing}</span>
-      ) : (
-        value != null && <span className="ui-row-value tnum">{value}</span>
-      )}
-      {chevron && (
-        <span className="ui-row-chevron" aria-hidden="true">
-          <IconChevronRight size={16} />
-        </span>
-      )}
-      {progress && (
-        <span className="ui-progress" data-tone={progress.tone} aria-hidden="true">
-          <span className="ui-progress-fill" style={{ transform: 'scaleX(' + progress.value + ')' }} />
+      {(trailing != null || value != null || chevron) && (
+        <span className="ui-row-tail">
+          {trailing ??
+            (value != null && (
+              <span className="ui-row-end">
+                <span className="ui-row-value">{value}</span>
+                {note && <span className="ui-row-subtitle">{note}</span>}
+              </span>
+            ))}
+          {chevron && <IconChevronRight size={18} />}
         </span>
       )}
     </>
@@ -165,22 +177,29 @@ export function Row({ leading, title, subtitle, value, trailing, onPress, chevro
     </div>
   );
 
+  const line = action ? (
+    <div className="ui-row-line" data-selected={selected || undefined}>
+      {content}
+      {action}
+    </div>
+  ) : (
+    content
+  );
+
   // Swipe needs the motion code; until it has loaded the row is simply not swipeable (the same
   // actions are in the long-press menu and the row's detail).
   const swiped =
     canSwipe && swipe && parts ? (
       <parts.SwipeLayer swipe={swipe} dragged={dragged}>
-        {content}
+        {line}
       </parts.SwipeLayer>
     ) : (
-      content
+      line
     );
 
   return live && parts ? (
-    <parts.LiveItem leading={!!leading}>{swiped}</parts.LiveItem>
+    <parts.LiveItem>{swiped}</parts.LiveItem>
   ) : (
-    <li className="ui-row-item" data-leading={leading ? true : undefined}>
-      {swiped}
-    </li>
+    <li className="ui-row-item">{swiped}</li>
   );
 }

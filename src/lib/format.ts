@@ -7,11 +7,20 @@ const once = <T>(make: () => T) => {
 };
 const money = once(() => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }));
 const num = once(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }));
+const rate = once(() => new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const dec2 = once(() => new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const dec = once(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }));
 
 export const fmtMoney = (v: number) => money().format(v);
 export const fmtKm = (v: number) => `${num().format(v)} km`;
 export const fmtNum = (v: number) => num().format(v);
+/** Prices per litre and per km, to the paisa. */
+export const fmtRate = (v: number) => rate().format(v);
+/** Always two decimals, so figures line up: 15.00 km/L. */
+export const fmtMileage = (v: number) => `${dec2().format(v)} km/L`;
+export const fmtFixed = (v: number) => dec2().format(v);
+/** The currency sign on its own, for the unit beside an amount field. */
+export const currencySign = () => money().formatToParts(0).find((p) => p.type === 'currency')?.value ?? '';
 export const fmtDec = (v: number) => dec().format(v);
 
 // toLocaleDateString builds a new formatter on every call (slow in a long list); reuse these.
@@ -28,10 +37,11 @@ export function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Parses a form value to a number, or null when blank. */
+/** Parses a form value to a number, or null when blank or unreadable. Accepts grouped figures such as 54,780 or 1,54,780. */
 export function numOrNull(v: FormDataEntryValue | null): number | null {
   if (v === null || String(v).trim() === '') return null;
-  const n = Number(v);
+  const s = String(v).trim();
+  const n = Number(/^\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/.test(s) ? s.replace(/,/g, '') : s);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -56,6 +66,20 @@ export function fmtShortDate(iso: string | null | undefined, now: Date = new Dat
   const d = new Date(iso + 'T00:00:00');
   return (d.getFullYear() === now.getFullYear() ? dateNoYear() : dateWithYear()).format(d);
 }
+
+/** "12 Dec": for dates close enough that the year is obvious. */
+export const fmtDayMonth = (iso: string) => dateNoYear().format(new Date(iso + 'T00:00:00'));
+
+const month = once(() => new Intl.DateTimeFormat(undefined, { month: 'long' }));
+const monthYear = once(() => new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }));
+const monthShort = once(() => new Intl.DateTimeFormat(undefined, { month: 'short' }));
+
+/** "November", or "November 2025" when it isn't this year. Takes YYYY-MM. */
+export function fmtMonth(ym: string, now: Date = new Date()) {
+  const d = new Date(ym + '-01T00:00:00');
+  return (d.getFullYear() === now.getFullYear() ? month() : monthYear()).format(d);
+}
+export const fmtMonthShort = (ym: string) => monthShort().format(new Date(ym + '-01T00:00:00'));
 
 /** Humane dates (DESIGN.md S9): "Today", "Yesterday", "3 days ago", then absolute after 7 days. */
 export function fmtRelDate(iso: string | null | undefined, now: Date = new Date()) {

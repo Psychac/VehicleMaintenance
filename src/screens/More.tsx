@@ -1,82 +1,110 @@
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { IconChevronLeft, IconPlus } from '../components/icons';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { IconCar, IconDatabase, IconDownload, IconFile, IconSheet, IconUpload, IconUser } from '../components/icons';
 import { dataToSqliteFile, isLocalMode, restoreAll, sqliteFileToData, storageStatus, supabase } from '../lib/db';
-import { fmtShortDate, today } from '../lib/format';
-import type { AllData, BackupFile, Vehicle } from '../lib/types';
-import { Banner, Button, IconButton, ListGroup, Row, ScreenHeader, Sheet, useToast } from '../ui';
+import { fmtNum, fmtShortDate, today } from '../lib/format';
+import { loadTheme, saveTheme, type Theme } from '../lib/theme';
+import type { AllData, BackupFile } from '../lib/types';
+import { Banner, Button, GroupHeader, HeroTitle, ListGroup, Row, Screen, Segmented, Sheet, useIsWide, useToast } from '../ui';
 import StorageSettings from './StorageSettings';
-import { FormStack } from './forms';
-import { vehicleDetails } from './shared';
-import { useShell } from './shell';
+import { SheetDetail, round, vehicleLine } from './shared';
+import { useShell, type Sub } from './shell';
 
-/** Header for a pushed screen: inline title, back button. */
-function PushedHeader({ title, trailing }: { title: string; trailing?: ReactNode }) {
-  const shell = useShell();
-  return <ScreenHeader inline title={title} leading={<IconButton label="Back" tone="accent" icon={<IconChevronLeft size={22} />} onClick={shell.back} />} trailing={trailing} />;
-}
+type Section = Exclude<Sub, 'reminders'>;
+const TITLE: Record<Section, string> = { vehicles: 'Vehicles', backup: 'Backup and restore', storage: 'Storage', account: 'Account' };
 
-/** The fourth tab: everything that isn't daily use. */
-export function More({ data }: { data: AllData }) {
+/** Everything that isn't daily use. A menu that opens pages on phones; menu and page side by side when there is room. */
+export default function More({ data, sub }: { data: AllData; sub?: Section }) {
   const shell = useShell();
+  const wide = useIsWide();
+  const current: Section = sub === 'account' && isLocalMode ? 'vehicles' : (sub ?? 'vehicles');
+  const page = {
+    vehicles: <Vehicles data={data} titled={wide} />,
+    backup: <Backup data={data} />,
+    storage: <Storage />,
+    account: <Account />,
+  }[current];
+
+  if (sub && !wide)
+    return (
+      <Screen top={shell.backBar} banners={shell.banners} hero={<HeroTitle small title={TITLE[current]} />}>
+        {page}
+      </Screen>
+    );
   return (
-    <>
-      <ScreenHeader title="More" trailing={shell.bellButton} />
-      <div className="screen narrow">
-        <ListGroup label="Vehicles">
-          <Row title="Vehicles" value={data.vehicles.length} onPress={() => shell.navigate({ tab: 'more', sub: 'vehicles' })} chevron />
-        </ListGroup>
-        <ListGroup header="Data">
-          <Row title="Backup and restore" onPress={() => shell.navigate({ tab: 'more', sub: 'backup' })} chevron />
-          <Row title="Storage" value={isLocalMode ? 'This device' : 'Supabase'} onPress={() => shell.navigate({ tab: 'more', sub: 'storage' })} chevron />
-        </ListGroup>
-        {!isLocalMode && (
-          <ListGroup label="Account">
-            <Row title="Account" onPress={() => shell.navigate({ tab: 'more', sub: 'account' })} chevron />
-          </ListGroup>
-        )}
+    <Screen top={shell.topBar} banners={shell.banners} hero={<HeroTitle title="More" />}>
+      <div className="columns" data-split="start">
+        <Menu vehicles={data.vehicles.length} current={wide ? current : undefined} />
+        {wide && <div className="stack">{page}</div>}
       </div>
-    </>
+    </Screen>
   );
 }
 
-export function Vehicles({ vehicles }: { vehicles: Vehicle[] }) {
-  const shell = useShell();
+function Menu({ vehicles, current }: { vehicles: number; current?: Section }) {
+  const { navigate } = useShell();
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const link = (sub: Section) => ({ title: TITLE[sub], selected: current === sub, chevron: true, onPress: () => navigate({ tab: 'more', sub }) });
   return (
-    <>
-      <PushedHeader title="Vehicles" />
-      <div className="screen narrow">
-        <ListGroup label="Vehicles">
-          {vehicles.map((v) => (
+    <div className="stack">
+      <ListGroup label="Vehicles">
+        <Row icon={<IconCar />} value={vehicles} {...link('vehicles')} />
+      </ListGroup>
+      <ListGroup title="Data">
+        <Row icon={<IconDownload />} {...link('backup')} />
+        <Row icon={<IconDatabase />} value={isLocalMode ? 'This device' : 'Supabase'} {...link('storage')} />
+        {!isLocalMode && <Row icon={<IconUser />} {...link('account')} />}
+      </ListGroup>
+      <section className="ui-group">
+        <GroupHeader title="Appearance" />
+        <Segmented
+          label="Appearance"
+          value={theme}
+          onChange={(t) => {
+            setTheme(t);
+            saveTheme(t);
+          }}
+          options={[
+            { value: 'auto', label: 'Automatic' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+        />
+        <p className="ui-note">Automatic follows your phone or computer.</p>
+      </section>
+    </div>
+  );
+}
+
+function Vehicles({ data, titled }: { data: AllData; titled: boolean }) {
+  const { open } = useShell();
+  return (
+    <div className="stack" data-tight>
+      {data.vehicles.length > 0 && (
+        <ListGroup title={titled ? 'Vehicles' : undefined} label="Vehicles">
+          {data.vehicles.map((v) => (
             <Row
               key={v.id}
+              icon={<IconCar />}
               title={v.name}
-              subtitle={[vehicleDetails(v), v.plate].filter(Boolean).join(' · ') || undefined}
-              value={v.archived ? 'Archived' : undefined}
-              onPress={() => shell.editVehicle(v)}
+              subtitle={[v.archived && 'Archived', vehicleLine(v)].filter(Boolean).join(' · ') || 'No details yet'}
+              onPress={() => open({ view: 'vehicle', row: v })}
               chevron
             />
           ))}
         </ListGroup>
-        <div className="action-bar">
-          <Button size="large" icon={<IconPlus size={18} />} onClick={() => shell.editVehicle('new')}>
-            Add vehicle
-          </Button>
-        </div>
-      </div>
-    </>
+      )}
+      <Button variant="secondary" fullWidth onClick={() => open({ view: 'vehicle' })}>
+        Add vehicle
+      </Button>
+    </div>
   );
 }
 
-interface PendingRestore {
-  data: AllData;
-  summary: string;
-  when: string;
-}
-
-export function Backup({ data, reload }: { data: AllData; reload: () => Promise<void> }) {
+function Backup({ data }: { data: AllData }) {
+  const { reload } = useShell();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<PendingRestore | null>(null);
+  const [pending, setPending] = useState<{ data: AllData; when: string } | null>(null);
   const [restoring, setRestoring] = useState(false);
 
   const exportJson = () => {
@@ -116,10 +144,7 @@ export function Backup({ data, reload }: { data: AllData; reload: () => Promise<
       } else {
         restored = await sqliteFileToData(new Uint8Array(await file.arrayBuffer()));
       }
-      const summary = Object.entries(restored)
-        .map(([k, v]) => `${v.length} ${k.replace('_', ' ')}`)
-        .join(', ');
-      setPending({ data: restored, summary, when });
+      setPending({ data: restored, when });
     } catch (ex) {
       toast({ message: `Couldn't read that file. ${(ex as Error).message}`, tone: 'error' });
     }
@@ -132,7 +157,7 @@ export function Backup({ data, reload }: { data: AllData; reload: () => Promise<
       await restoreAll(pending.data);
       await reload();
       setPending(null);
-      toast({ message: 'Backup restored', tone: 'success' });
+      toast({ message: 'Backup restored' });
     } catch (ex) {
       toast({ message: `Couldn't restore the backup. ${(ex as Error).message}`, tone: 'error' });
     } finally {
@@ -140,77 +165,91 @@ export function Backup({ data, reload }: { data: AllData; reload: () => Promise<
     }
   };
 
+  const save = <IconDownload size={20} />;
+
   return (
     <>
-      <PushedHeader title="Backup and restore" />
-      <div className="screen narrow">
-        <ListGroup
-          header="Download a copy"
-          footer={
-            isLocalMode
-              ? 'Your data lives in this browser. Clearing site data deletes it, so download a copy now and then.'
-              : 'Your data lives in your Supabase project. You can also run the scheduled backup script (see the README).'
-          }
-        >
-          <Row title="Database" subtitle="SQLite file" onPress={exportSqlite} />
-          <Row title="Backup" subtitle="JSON, restorable here" onPress={exportJson} />
-          <Row title="Spreadsheet" subtitle="CSV of fuel and service" onPress={exportCsv} />
-        </ListGroup>
-        <ListGroup header="Restore" footer="Matching entries are overwritten. Nothing is deleted.">
-          <Row title="Restore from file" subtitle=".sqlite or .json" onPress={() => input.current?.click()} chevron />
-        </ListGroup>
-        <input ref={input} type="file" accept=".sqlite,.sqlite3,.db,application/json,.json" hidden onChange={pick} />
-      </div>
+      <ListGroup
+        title="Download a copy"
+        footer={isLocalMode ? 'Your data lives in this browser. Clearing site data deletes it, so download a copy now and then.' : 'Your data lives in your Supabase project.'}
+      >
+        <Row icon={<IconDatabase />} title="Database" subtitle="SQLite file" trailing={save} onPress={exportSqlite} />
+        <Row icon={<IconFile />} title="Backup" subtitle="JSON, can be restored here" trailing={save} onPress={exportJson} />
+        <Row icon={<IconSheet />} title="Spreadsheet" subtitle="CSV of fuel and service" trailing={save} onPress={exportCsv} />
+      </ListGroup>
+      <ListGroup title="Restore" footer="Matching entries are replaced. Nothing is deleted.">
+        <Row icon={<IconUpload />} title="Restore from file" subtitle=".sqlite or .json" onPress={() => input.current?.click()} chevron />
+      </ListGroup>
+      <input ref={input} type="file" accept=".sqlite,.sqlite3,.db,application/json,.json" hidden onChange={pick} />
 
-      <Sheet open={pending !== null} onClose={() => setPending(null)} title="Restore backup" detents={['medium']}>
-        <FormStack>
-          <p className="form-note">
-            {pending?.summary}
-            {pending?.when ? ` · exported ${fmtShortDate(pending.when)}` : ''}
-          </p>
-          <p className="form-note">Entries with the same id are overwritten with the backup version. Nothing is deleted.</p>
-          <Button size="large" fullWidth loading={restoring} onClick={restore}>
-            Restore backup
-          </Button>
-        </FormStack>
+      <Sheet open={pending !== null} onClose={() => setPending(null)}>
+        {pending && (
+          <SheetDetail
+            media={round(<IconUpload />)}
+            title="Restore this backup?"
+            subtitle={pending.when ? `Exported ${fmtShortDate(pending.when)}` : undefined}
+            note="Matching entries are replaced with the backup version. Nothing is deleted."
+            items={[
+              { label: 'Vehicles', value: fmtNum(pending.data.vehicles.length) },
+              { label: 'Fill-ups', value: fmtNum(pending.data.fuel_logs.length) },
+              { label: 'Service entries', value: fmtNum(pending.data.service_logs.length) },
+              { label: 'Reminders', value: fmtNum(pending.data.reminders.length) },
+            ]}
+            actions={
+              <>
+                <Button loading={restoring} onClick={restore}>
+                  Restore
+                </Button>
+                <Button variant="secondary" disabled={restoring} onClick={() => setPending(null)}>
+                  Cancel
+                </Button>
+              </>
+            }
+          />
+        )}
       </Sheet>
     </>
   );
 }
 
-export function Storage() {
+function Storage() {
   return (
     <>
-      <PushedHeader title="Storage" />
-      <div className="screen narrow">
-        {isLocalMode && !storageStatus.persistent && (
-          <Banner tone="warning">
-            Not saving to this device right now{storageStatus.reason ? ': ' + storageStatus.reason : ''}.
-          </Banner>
-        )}
-        <StorageSettings />
-      </div>
+      {isLocalMode && !storageStatus.persistent && storageStatus.reason && <Banner tone="warning">Not saving to this device right now: {storageStatus.reason}.</Banner>}
+      <StorageSettings />
     </>
   );
 }
 
-export function Account() {
+function Account() {
   const [email, setEmail] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     supabase?.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
   }, []);
   return (
     <>
-      <PushedHeader title="Account" />
-      <div className="screen narrow">
-        <ListGroup label="Signed in">
-          <Row title="Email" value={email ?? '…'} />
-        </ListGroup>
-        <Banner tone="info">Signing out keeps your data in Supabase. You can sign in again any time.</Banner>
-        <Button variant="destructive" size="large" fullWidth onClick={() => supabase?.auth.signOut()}>
-          Sign out
-        </Button>
-      </div>
+      <ListGroup title="Signed in" footer="Signing out keeps your data in Supabase.">
+        <Row icon={<IconUser />} title="Email" subtitle={email ?? '…'} />
+      </ListGroup>
+      <Button variant="destructive" fullWidth onClick={() => setAsking(true)}>
+        Sign out
+      </Button>
+      <Sheet open={asking} onClose={() => setAsking(false)}>
+        <SheetDetail
+          media={round(<IconUser />)}
+          title="Sign out?"
+          note="Your data stays in Supabase. You can sign in again any time."
+          actions={
+            <>
+              <Button onClick={() => supabase?.auth.signOut()}>Sign out</Button>
+              <Button variant="secondary" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+            </>
+          }
+        />
+      </Sheet>
     </>
   );
 }
