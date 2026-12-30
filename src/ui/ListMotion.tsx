@@ -110,6 +110,11 @@ export function SwipeLayer({
           const action = off < 0 ? swipe.trailing : swipe.leading;
           setArmed(null);
           if (action && resolveDrag(off, info.velocity.x, width) === 'commit') {
+            if (action.asks) {
+              springBack(info.velocity.x);
+              void action.onCommit();
+              return;
+            }
             await animate(x, off < 0 ? -width : width, { type: 'spring', ...springs.smooth, mass: 1, velocity: info.velocity.x });
             await action.onCommit();
             springBack();

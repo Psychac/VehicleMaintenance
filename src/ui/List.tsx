@@ -62,6 +62,8 @@ export interface SwipeAction {
   tone: 'positive' | 'destructive';
   /** Runs when the swipe commits. The row springs back afterwards unless it has been removed. */
   onCommit: () => void | Promise<void>;
+  /** It opens a question instead of acting: runs on release, while the row glides back, with no slide off screen first. */
+  asks?: boolean;
 }
 
 export interface RowProps {

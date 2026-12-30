@@ -209,7 +209,7 @@ export function ReminderRow({ r, s, selected, onPress }: StatusRow & Pick<RowPro
       ]}
       swipe={{
         leading: { label: 'Done', icon: <IconCheck size={20} />, tone: 'positive', onCommit: () => act.markDone(r) },
-        trailing: { label: 'Delete', icon: <IconTrash size={20} />, tone: 'destructive', onCommit: () => act.deleteReminder(r) },
+        trailing: { label: 'Delete', icon: <IconTrash size={20} />, tone: 'destructive', asks: true, onCommit: () => act.deleteReminder(r) },
       }}
     />
   );
@@ -222,7 +222,7 @@ export function entryRowActions(edit: () => void, remove: () => void): Pick<RowP
       { label: 'Edit', onSelect: edit },
       { label: 'Delete', destructive: true, onSelect: remove },
     ],
-    swipe: { trailing: { label: 'Delete', icon: <IconTrash size={20} />, tone: 'destructive', onCommit: remove } },
+    swipe: { trailing: { label: 'Delete', icon: <IconTrash size={20} />, tone: 'destructive', asks: true, onCommit: remove } },
   };
 }
 
